@@ -3,7 +3,30 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- 外侧精致断口圆环（仿图二 AI✦ 图标） -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M14.2,3.4A9,9 0,1 0,20.6 9.8"
+        android:strokeWidth="1.7"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+    <!-- 右上角四芒星 ✦ -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M12,2L14.4,9.6L22,12L14.4,14.4L12,22L9.6,14.4L2,12L9.6,9.6L12,2Z" />
+        android:pathData="M19,2L19.9,4.6L22.5,5.5L19.9,6.4L19,9L18.1,6.4L15.5,5.5L18.1,4.6L19,2Z" />
+    <!-- 字母 A -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M7.6,15.5L10.1,8.8L12.6,15.5M8.4,13.6L11.8,13.6"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- 字母 I -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M15.4,8.8L15.4,15.5"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
 </vector>

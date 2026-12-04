@@ -28,24 +28,20 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
         root.addView(it, FlexboxLayout.LayoutParams(size, size))
     }
 
-    val undoButton = toolButton(R.drawable.ic_baseline_undo_24).apply {
-        contentDescription = ctx.getString(R.string.undo)
-    }
-
-    val redoButton = toolButton(R.drawable.ic_baseline_redo_24).apply {
-        contentDescription = ctx.getString(R.string.redo)
-    }
-
-    val cursorMoveButton = toolButton(R.drawable.ic_cursor_move).apply {
-        contentDescription = ctx.getString(R.string.text_editing)
+    /** 仿图二均匀工具栏：表情 | 剪贴板 | 光标编辑 | AI✦ 语润 */
+    val emojiButton = toolButton(R.drawable.ic_baseline_tag_faces_24).apply {
+        contentDescription = "表情"
     }
 
     val clipboardButton = toolButton(R.drawable.ic_clipboard).apply {
         contentDescription = ctx.getString(R.string.clipboard)
     }
 
-    val moreButton = toolButton(R.drawable.ic_baseline_more_horiz_24).apply {
-        contentDescription = ctx.getString(R.string.status_area)
+    val cursorMoveButton = toolButton(R.drawable.ic_cursor_move).apply {
+        contentDescription = ctx.getString(R.string.text_editing)
     }
 
+    val yurunAiButton = toolButton(R.drawable.ic_yurun_sparkle).apply {
+        contentDescription = "语润 AI"
+    }
 }

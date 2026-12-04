@@ -75,10 +75,6 @@ class IdleUi(
         iconRotation = menuButtonRotation
     }
 
-    val yurunAiButton = ToolButton(ctx, R.drawable.ic_yurun_sparkle, theme).apply {
-        contentDescription = "语润 AI"
-    }
-
     val hideKeyboardButton = ToolButton(ctx, R.drawable.ic_baseline_arrow_drop_down_24, theme)
 
     val emptyBar = Space(ctx)
@@ -123,16 +119,12 @@ class IdleUi(
             startOfParent()
             centerVertically()
         })
-        add(yurunAiButton, lParams(size, size) {
-            after(menuButton)
-            centerVertically()
-        })
         add(hideKeyboardButton, lParams(size, size) {
             endOfParent()
             centerVertically()
         })
         add(animator, lParams(matchConstraints, matchParent) {
-            after(yurunAiButton)
+            after(menuButton)
             before(hideKeyboardButton)
             centerVertically()
         })

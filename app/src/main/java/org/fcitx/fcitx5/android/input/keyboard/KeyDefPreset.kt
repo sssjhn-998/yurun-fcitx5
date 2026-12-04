@@ -192,10 +192,13 @@ class CommaKey(
     )
 )
 
-class LanguageKey : KeyDef(
-    Appearance.Image(
-        src = R.drawable.ic_baseline_language_24,
-        variant = Variant.AltForeground,
+class LanguageKey(percentWidth: Float = 0.125f) : KeyDef(
+    Appearance.Text(
+        displayText = "中/英",
+        textSize = 13.5f,
+        textStyle = Typeface.NORMAL,
+        percentWidth = percentWidth,
+        variant = Variant.Alternative,
         viewId = R.id.button_lang
     ),
     setOf(
@@ -207,9 +210,10 @@ class LanguageKey : KeyDef(
 class SpaceKey : KeyDef(
     Appearance.Text(
         displayText = " ",
-        textSize = 13f,
+        textSize = 12f,
         percentWidth = 0f,
-        border = Border.Special,
+        border = Border.On,
+        variant = Variant.Normal,
         viewId = R.id.button_space,
         soundEffect = InputFeedbacks.SoundEffect.SpaceBar
     ),
@@ -219,12 +223,12 @@ class SpaceKey : KeyDef(
     )
 )
 
-class ReturnKey(percentWidth: Float = 0.15f) : KeyDef(
+class ReturnKey(percentWidth: Float = 0.145f) : KeyDef(
     Appearance.Image(
         src = R.drawable.ic_baseline_keyboard_return_24,
         percentWidth = percentWidth,
-        variant = Variant.Accent,
-        border = Border.Special,
+        variant = Variant.Alternative,
+        border = Border.On,
         viewId = R.id.button_return,
         soundEffect = InputFeedbacks.SoundEffect.Return
     ),

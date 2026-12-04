@@ -325,21 +325,20 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
     }
 
     private fun applyBottomAltTextPosition() {
-        mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {
-            // reset
-            bottomToBottom = unset
-            // set
-            topToTop = parentId; topMargin = vMargin
-            bottomToTop = altText.existingOrNewId
-        }
+        // 仿图二现代极简风格：数字/符号精致居中于按键顶部，主字母居中偏下
         altText.visibility = View.VISIBLE
+        altText.alpha = 0.72f
         altText.updateLayoutParams<ConstraintLayout.LayoutParams> {
-            // reset
-            topToTop = unset; topMargin = 0
+            bottomToBottom = unset; bottomMargin = 0
             rightMargin = 0
-            // set
             leftToLeft = parentId
             rightToRight = parentId
+            topToTop = parentId; topMargin = vMargin + dp(2)
+        }
+        mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {
+            bottomToTop = unset
+            topToTop = unset
+            topToBottom = altText.existingOrNewId; topMargin = 0
             bottomToBottom = parentId; bottomMargin = vMargin + dp(2)
         }
     }

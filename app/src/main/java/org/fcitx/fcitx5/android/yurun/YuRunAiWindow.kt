@@ -69,8 +69,9 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
             addView(modeBtn)
 
             val btnSettings = createBarPill("设置", filled = false) {
-                val intent = Intent(context, YuRunSettingsActivity::class.java).apply {
+                val intent = Intent(context, YuRunHomeActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    putExtra(YuRunHomeActivity.EXTRA_TAB, YuRunHomeActivity.TAB_AI)
                 }
                 context.startActivity(intent)
             }
