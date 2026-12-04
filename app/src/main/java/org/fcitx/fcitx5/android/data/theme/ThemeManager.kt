@@ -26,6 +26,12 @@ object ThemeManager {
     val BuiltinThemes = listOf(
         ThemePreset.AppleLight,
         ThemePreset.AppleDark,
+        ThemePreset.AppleMidnightOLED,
+        ThemePreset.AppleStarlight,
+        ThemePreset.AppleDesertTitanium,
+        ThemePreset.AppleAlpineGreen,
+        ThemePreset.AppleDeepPurple,
+        ThemePreset.AppleBlushPink,
         ThemePreset.MaterialLight,
         ThemePreset.MaterialDark,
         ThemePreset.PixelLight,

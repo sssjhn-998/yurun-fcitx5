@@ -339,6 +339,11 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
 
     private val candidateUi by lazy {
         CandidateUi(context, theme, horizontalCandidate.view).apply {
+            yurunAiButton.setOnClickListener {
+                // 先把当前拼音候选的首选词上屏，再打开语润面板，保证不丢字
+                service.currentInputConnection?.finishComposingText()
+                windowManager.attachWindow(YuRunAiWindow())
+            }
             expandButton.apply {
                 swipeEnabled = true
                 swipeThresholdY = dp(HEIGHT.toFloat())

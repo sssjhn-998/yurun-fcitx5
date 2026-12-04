@@ -9,6 +9,7 @@ import android.view.View
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
 import splitties.dimensions.dp
+import splitties.views.dsl.constraintlayout.after
 import splitties.views.dsl.constraintlayout.before
 import splitties.views.dsl.constraintlayout.centerVertically
 import splitties.views.dsl.constraintlayout.constraintLayout
@@ -25,14 +26,24 @@ class CandidateUi(override val ctx: Context, theme: Theme, private val horizonta
         visibility = View.INVISIBLE
     }
 
+    /** 语润 AI 常驻按钮：打字出候选词时也始终可见 */
+    val yurunAiButton = ToolButton(ctx, R.drawable.ic_yurun_sparkle, theme).apply {
+        id = View.generateViewId()
+        contentDescription = "语润 AI"
+    }
+
     override val root = ctx.constraintLayout {
+        add(yurunAiButton, lParams(dp(40), dp(40)) {
+            centerVertically()
+            startOfParent()
+        })
         add(expandButton, lParams(dp(40)) {
             centerVertically()
             endOfParent()
         })
         add(horizontalView, lParams {
             centerVertically()
-            startOfParent()
+            after(yurunAiButton)
             before(expandButton)
         })
     }

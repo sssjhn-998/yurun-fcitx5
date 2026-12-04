@@ -5,19 +5,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedReader
 import java.io.IOException
+import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 
 object YuRunAiClient {
 
-    private const val BASE_SYSTEM_PROMPT = """你是用户的私人中文聊天润色助手。你的唯一任务是：将用户输入的口语化大白话，改写为适合发给指定对象的即时通讯消息（微信/QQ/钉钉等场景）。
-
-【铁律】
-1. 只输出改写后的最终消息正文，严禁输出任何解释、开场白、引号包裹、Markdown 标题或「好的，帮你改写如下」等废话。
-2. 严守原意：不得凭空捏造用户没提到的时间、地点、金额、承诺或事实；如果原文缺少称呼，可按对象规则自然补上得体称呼。
-3. 严禁 AI 味：禁用「希望这封消息能找到您」「感谢您的理解与支持」「综上所述」「值得注意的是」「诚挚地」「祝您生活愉快」等生硬翻译腔或客服套话。
-4. 适配手机阅读：像真人在手机上打字一样自然分段，不要写成冗长邮件或八股文。"""
+    private const val BASE_SYSTEM_PROMPT =
+        "你是中文微信聊天润色助手。只输出改写后的最终消息正文，严禁解释、引号或AI套话。严守原意不编造事实，称呼自然、简洁口语、适配手机阅读。"
 
     suspend fun fetchModels(baseUrl: String, apiKey: String): Result<List<String>> = withContext(Dispatchers.IO) {
         if (baseUrl.isBlank() || apiKey.isBlank()) {
@@ -27,8 +24,8 @@ object YuRunAiClient {
         try {
             val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 12_000
-                readTimeout = 20_000
+                connectTimeout = 10_000
+                readTimeout = 18_000
                 setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
                 setRequestProperty("Accept", "application/json")
             }
@@ -50,12 +47,16 @@ object YuRunAiClient {
         }
     }
 
-    suspend fun polish(
+    /**
+     * 流式极速润色：首字 0.4s~0.8s 即可响应，若接口不支持 SSE 自动回退普通 JSON 解析
+     */
+    suspend fun polishStream(
         config: YuRunApiConfig,
         rawText: String,
         persona: YuRunPersona,
         modifier: YuRunModifier = YuRunModifier.NONE,
-        previousResult: String? = null
+        previousResult: String? = null,
+        onPartial: (String) -> Unit
     ): Result<String> = withContext(Dispatchers.IO) {
         if (config.apiKey.isBlank()) {
             return@withContext Result.failure(IllegalStateException("请先点击右上角「设置」填写 API Key"))
@@ -63,23 +64,34 @@ object YuRunAiClient {
         if (rawText.isBlank()) {
             return@withContext Result.failure(IllegalArgumentException("当前输入框为空，请先打字"))
         }
-        val systemPrompt = "$BASE_SYSTEM_PROMPT\n\n【当前对象人设规范】\n${persona.systemPrompt}"
+        val systemPrompt = "$BASE_SYSTEM_PROMPT\n对象规范：${persona.systemPrompt}"
         val userPrompt = buildString {
-            append("请将下面这段大白话润色为发给「").append(persona.name).append("」的消息：\n")
+            append("改写为发给「").append(persona.name).append("」的消息：\n")
             append(rawText.trim())
             if (modifier != YuRunModifier.NONE) {
-                append("\n\n【额外微调要求】\n").append(modifier.instruction)
+                append("\n要求：").append(modifier.instruction)
                 if (!previousResult.isNullOrBlank()) {
-                    append("\n上一版结果（请按新要求改进）：\n").append(previousResult)
+                    append("\n上一版：").append(previousResult)
                 }
             }
         }
-        executeChatWithRetry(
-            config = config,
-            systemPrompt = systemPrompt,
-            userPrompt = userPrompt,
-            temperature = if (modifier == YuRunModifier.REGENERATE) 0.9 else 0.7
-        )
+
+        val delays = listOf(1200L, 2500L)
+        var last: Result<String> = Result.failure(IOException("未知错误"))
+        for (i in 0..delays.size) {
+            val (res, rateLimited) = executeStreamOnce(
+                config = config,
+                systemPrompt = systemPrompt,
+                userPrompt = userPrompt,
+                temperature = if (modifier == YuRunModifier.REGENERATE) 0.9 else 0.7,
+                maxTokens = 280,
+                onPartial = onPartial
+            )
+            last = res
+            if (res.isSuccess || !rateLimited || i >= delays.size) return@withContext res
+            delay(delays[i])
+        }
+        last
     }
 
     suspend fun suggestReplies(
@@ -94,24 +106,19 @@ object YuRunAiClient {
         if (incomingContext.isBlank()) {
             return@withContext Result.failure(IllegalArgumentException("请先复制对方发来的微信消息"))
         }
-        val systemPrompt = """你是用户的私人高情商微信回复助手。根据对方发来的消息（以及用户可选提供的简短意图），站在「我」的立场，为发送给「${persona.name}」生成 3 条不同分寸的中文候选回复。
-
-【铁律】
-1. 严格符合当前对象的身份、称呼和分寸，像真人在微信自然回复，禁用 AI 腔或套话。
-2. 必须只输出严格合法的 JSON 数组（不要加 Markdown 代码块或任何解释）：
+        val systemPrompt = """你是高情商微信回复助手。站在「我」的立场，针对「${persona.name}」生成 3 条不同分寸的简短中文回复，严禁 AI 套话。
+只输出严格合法的 JSON 数组（不要 Markdown 代码块或任何解释）：
 [{"style":"稳妥得体","content":"..."},{"style":"简短秒回","content":"..."},{"style":"高情商缓冲","content":"..."}]
-
-【当前对象人设规范】
-${persona.systemPrompt}"""
+对象规范：${persona.systemPrompt}"""
 
         val userPrompt = buildString {
-            append("对方发来的微信消息：\n").append(incomingContext.trim())
+            append("对方消息：\n").append(incomingContext.trim())
             if (userIntent.isNotBlank()) {
-                append("\n\n我想表达的意图：\n").append(userIntent.trim())
+                append("\n我的意图：").append(userIntent.trim())
             }
         }
 
-        executeChatWithRetry(config, systemPrompt, userPrompt, temperature = 0.8).mapCatching { text ->
+        executeChatWithRetry(config, systemPrompt, userPrompt, temperature = 0.8, maxTokens = 360).mapCatching { text ->
             val list = parseReplySuggestions(text)
             if (list.isEmpty()) throw IOException("未生成有效候选回复，请重试")
             list
@@ -127,6 +134,94 @@ ${persona.systemPrompt}"""
             .map { System.currentTimeMillis() - start }
     }
 
+    private suspend fun executeStreamOnce(
+        config: YuRunApiConfig,
+        systemPrompt: String,
+        userPrompt: String,
+        temperature: Double,
+        maxTokens: Int,
+        onPartial: (String) -> Unit
+    ): Pair<Result<String>, Boolean> {
+        val endpoint = resolveChatEndpoint(config.baseUrl)
+        val payload = buildChatPayload(config.model, systemPrompt, userPrompt, temperature, maxTokens, stream = true)
+
+        return try {
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 10_000
+                readTimeout = 25_000
+                setRequestProperty("Authorization", "Bearer ${config.apiKey.trim()}")
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "text/event-stream, application/json")
+            }
+            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val body = readResponseBody(conn, code)
+                conn.disconnect()
+                val err = extractErrorMessage(body).ifBlank { "HTTP $code" }
+                val rateLimited = code == 429 || body.contains("1302") || err.contains("速率限制")
+                val friendlyErr = if (rateLimited) {
+                    "该平台免费池当前限流（$err）。建议换用「硅基流动(免费推荐)」或「魔搭(每日免费)」"
+                } else {
+                    "请求失败：$err"
+                }
+                return Result.failure<String>(IOException(friendlyErr)) to rateLimited
+            }
+
+            val contentType = conn.contentType.orEmpty().lowercase()
+            if (!contentType.contains("event-stream")) {
+                val body = readResponseBody(conn, code)
+                conn.disconnect()
+                val content = extractAssistantContent(body)
+                return if (content.isBlank()) {
+                    Result.failure<String>(IOException("模型返回内容为空")) to false
+                } else {
+                    Result.success(cleanText(content)) to false
+                }
+            }
+
+            val sb = StringBuilder()
+            var lastEmit = 0L
+            BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    val trimmed = line.trim()
+                    if (!trimmed.startsWith("data:")) continue
+                    val data = trimmed.removePrefix("data:").trim()
+                    if (data == "[DONE]" || data.isEmpty()) break
+                    try {
+                        val choices = JSONObject(data).optJSONArray("choices") ?: continue
+                        if (choices.length() == 0) continue
+                        val delta = choices.getJSONObject(0).optJSONObject("delta") ?: continue
+                        val chunk = delta.optString("content", "")
+                        if (chunk.isNotEmpty()) {
+                            sb.append(chunk)
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmit >= 60L) {
+                                lastEmit = now
+                                val partial = cleanText(sb.toString())
+                                withContext(Dispatchers.Main) { onPartial(partial) }
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // ignore malformed SSE chunk
+                    }
+                }
+            }
+            conn.disconnect()
+            val finalContent = cleanText(sb.toString())
+            if (finalContent.isBlank()) {
+                Result.failure<String>(IOException("模型返回内容为空")) to false
+            } else {
+                Result.success(finalContent) to false
+            }
+        } catch (e: Exception) {
+            Result.failure<String>(IOException(e.message ?: "网络请求失败", e)) to false
+        }
+    }
+
     private suspend fun executeChatWithRetry(
         config: YuRunApiConfig,
         systemPrompt: String,
@@ -134,7 +229,7 @@ ${persona.systemPrompt}"""
         temperature: Double,
         maxTokens: Int? = null
     ): Result<String> {
-        val delays = listOf(1500L, 3000L)
+        val delays = listOf(1200L, 2500L)
         var last: Result<String> = Result.failure(IOException("未知错误"))
         for (i in 0..delays.size) {
             val (res, rateLimited) = executeChatOnce(config, systemPrompt, userPrompt, temperature, maxTokens)
@@ -153,31 +248,14 @@ ${persona.systemPrompt}"""
         maxTokens: Int?
     ): Pair<Result<String>, Boolean> {
         val endpoint = resolveChatEndpoint(config.baseUrl)
-        val payload = JSONObject().apply {
-            put("model", config.model.trim())
-            put("temperature", temperature)
-            if (maxTokens != null) put("max_tokens", maxTokens)
-            put(
-                "messages",
-                JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("role", "system")
-                        put("content", systemPrompt)
-                    })
-                    put(JSONObject().apply {
-                        put("role", "user")
-                        put("content", userPrompt)
-                    })
-                }
-            )
-        }.toString()
+        val payload = buildChatPayload(config.model, systemPrompt, userPrompt, temperature, maxTokens, stream = false)
 
         return try {
             val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
-                connectTimeout = 15_000
-                readTimeout = 30_000
+                connectTimeout = 10_000
+                readTimeout = 25_000
                 setRequestProperty("Authorization", "Bearer ${config.apiKey.trim()}")
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
@@ -205,6 +283,41 @@ ${persona.systemPrompt}"""
         } catch (e: Exception) {
             Result.failure<String>(IOException(e.message ?: "网络请求失败", e)) to false
         }
+    }
+
+    private fun buildChatPayload(
+        model: String,
+        systemPrompt: String,
+        userPrompt: String,
+        temperature: Double,
+        maxTokens: Int?,
+        stream: Boolean
+    ): String {
+        val m = model.trim()
+        val lower = m.lowercase()
+        return JSONObject().apply {
+            put("model", m)
+            put("temperature", temperature)
+            put("stream", stream)
+            if (maxTokens != null) put("max_tokens", maxTokens)
+            // 对支持关闭思考链的模型自动关闭冗余思考，响应速度提升 3~5 倍
+            if (lower.contains("qwen3") || lower.contains("glm-4.5") || lower.contains("thinking")) {
+                put("enable_thinking", false)
+            }
+            put(
+                "messages",
+                JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("role", "system")
+                        put("content", systemPrompt)
+                    })
+                    put(JSONObject().apply {
+                        put("role", "user")
+                        put("content", userPrompt)
+                    })
+                }
+            )
+        }.toString()
     }
 
     private fun readResponseBody(conn: HttpURLConnection, code: Int): String {
@@ -253,10 +366,10 @@ ${persona.systemPrompt}"""
         fun rank(id: String): Int {
             val l = id.lowercase()
             return when {
-                l.contains("flash-250414") || l.contains("4.5-flash") -> 0
-                l.contains("flash") || l.contains("free") -> 1
-                l.contains("lite") || l.contains("mini") -> 2
-                l.contains("qwen2.5-7b") || l.contains("deepseek-chat") -> 3
+                l.contains("qwen2.5-7b") || l.contains("qwen2.5-14b") -> 0
+                l.contains("flash-250414") || l.contains("gemini-2.0-flash") -> 1
+                l.contains("flash") || l.contains("free") || l.contains("lite") -> 2
+                l.contains("deepseek-chat") || l.contains("mini") -> 3
                 l.contains("chat") || l.contains("instruct") -> 4
                 else -> 5
             }

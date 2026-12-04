@@ -253,12 +253,18 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
         setStatus("正在按「${persona.name}」风格${if (modifier == YuRunModifier.NONE) "润色" else modifier.label}…")
 
         aiJob = service.lifecycleScope.launch {
-            val res = YuRunAiClient.polish(
+            val res = YuRunAiClient.polishStream(
                 config = cfg,
                 rawText = raw,
                 persona = persona,
                 modifier = modifier,
-                previousResult = if (modifier == YuRunModifier.NONE) null else lastPolishedText
+                previousResult = if (modifier == YuRunModifier.NONE) null else lastPolishedText,
+                onPartial = { partial ->
+                    if (partial.isNotBlank()) {
+                        replaceInputText(partial)
+                        setStatus("✦ 生成中：${partial.replace("\n", " ").take(22)}…")
+                    }
+                }
             )
             res.onSuccess { polished ->
                 lastPolishedText = polished
