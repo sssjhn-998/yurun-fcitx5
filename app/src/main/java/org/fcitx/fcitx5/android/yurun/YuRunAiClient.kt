@@ -6,6 +6,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.DataOutputStream
+import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -132,6 +135,136 @@ object YuRunAiClient {
         val start = System.currentTimeMillis()
         executeChatWithRetry(config, "Health check.", "Reply OK only.", 0.0, maxTokens = 8)
             .map { System.currentTimeMillis() - start }
+    }
+
+    /**
+     * 高精度 AI 语音转文字：通过标准 OpenAI /audio/transcriptions 上传 16kHz WAV 音频
+     * 默认免费支持硅基流动 FunAudioLLM/SenseVoiceSmall，兼容智谱 glm-asr、OpenAI/Groq Whisper
+     */
+    suspend fun transcribeAudio(
+        apiConfig: YuRunApiConfig,
+        voiceConfig: YuRunVoiceConfig,
+        wavFile: File
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (!wavFile.exists() || wavFile.length() <= 44L) {
+            return@withContext Result.failure(IllegalArgumentException("录音时间太短，请靠近麦克风再说一遍"))
+        }
+        val effectiveBaseUrl = voiceConfig.baseUrl.trim().ifBlank { apiConfig.baseUrl.trim() }
+        val effectiveApiKey = voiceConfig.apiKey.trim().ifBlank { apiConfig.apiKey.trim() }
+        if (effectiveBaseUrl.isBlank() || effectiveApiKey.isBlank()) {
+            return@withContext Result.failure(
+                IllegalStateException("尚未配置 API Key，请先在「语润 AI」页填写免费的硅基流动 Key，或切到上方「系统语音」")
+            )
+        }
+        val effectiveModel = resolveEffectiveVoiceModel(voiceConfig, effectiveBaseUrl)
+        val endpoint = resolveAudioTranscriptionsEndpoint(effectiveBaseUrl)
+        val boundary = "----YuRunAudioBoundary${System.currentTimeMillis()}"
+        val lineEnd = "\r\n"
+
+        try {
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                doInput = true
+                useCaches = false
+                connectTimeout = 12_000
+                readTimeout = 30_000
+                setRequestProperty("Authorization", "Bearer $effectiveApiKey")
+                setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                setRequestProperty("Accept", "application/json")
+            }
+
+            DataOutputStream(conn.outputStream).use { out ->
+                // 1. model 字段
+                out.writeBytes("--$boundary$lineEnd")
+                out.writeBytes("Content-Disposition: form-data; name=\"model\"$lineEnd$lineEnd")
+                out.write(effectiveModel.toByteArray(Charsets.UTF_8))
+                out.writeBytes(lineEnd)
+
+                // 2. Whisper 模型补充 language=zh 提升中文准确率
+                if (effectiveModel.contains("whisper", ignoreCase = true)) {
+                    out.writeBytes("--$boundary$lineEnd")
+                    out.writeBytes("Content-Disposition: form-data; name=\"language\"$lineEnd$lineEnd")
+                    out.writeBytes("zh$lineEnd")
+                }
+
+                // 3. file 字段（16kHz 16-bit mono WAV）
+                out.writeBytes("--$boundary$lineEnd")
+                out.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"voice.wav\"$lineEnd")
+                out.writeBytes("Content-Type: audio/wav$lineEnd$lineEnd")
+                FileInputStream(wavFile).use { fis ->
+                    val buf = ByteArray(8192)
+                    while (true) {
+                        val n = fis.read(buf)
+                        if (n == -1) break
+                        out.write(buf, 0, n)
+                    }
+                }
+                out.writeBytes(lineEnd)
+                out.writeBytes("--$boundary--$lineEnd")
+                out.flush()
+            }
+
+            val code = conn.responseCode
+            val body = readResponseBody(conn, code)
+            conn.disconnect()
+
+            if (code !in 200..299) {
+                val err = extractErrorMessage(body).ifBlank { "HTTP $code" }
+                val hint = if (code == 404 || code == 405 || err.contains("model", ignoreCase = true) || err.contains("not found", ignoreCase = true)) {
+                    "当前接口不支持语音转写（$err）。建议在「语润 AI → 语音输入」填入免费的硅基流动 Key（SenseVoiceSmall）"
+                } else {
+                    "语音转写失败：$err"
+                }
+                return@withContext Result.failure(IOException(hint))
+            }
+
+            val parsed = parseTranscriptionText(body)
+            if (parsed.isBlank()) {
+                Result.failure(IOException("未识别到清晰人声，请重试"))
+            } else {
+                Result.success(parsed)
+            }
+        } catch (e: Exception) {
+            Result.failure(IOException("语音转写连接失败：${e.message ?: "请检查网络"}", e))
+        }
+    }
+
+    private fun resolveEffectiveVoiceModel(voiceConfig: YuRunVoiceConfig, effectiveBaseUrl: String): String {
+        val raw = voiceConfig.model.trim()
+        val usingMainBase = voiceConfig.baseUrl.isBlank()
+        val isDefaultModel = raw.isBlank() || raw == "FunAudioLLM/SenseVoiceSmall"
+        if (usingMainBase && isDefaultModel) {
+            val lower = effectiveBaseUrl.lowercase()
+            return when {
+                lower.contains("bigmodel.cn") -> "glm-asr"
+                lower.contains("api.openai.com") -> "whisper-1"
+                lower.contains("groq.com") -> "whisper-large-v3-turbo"
+                else -> "FunAudioLLM/SenseVoiceSmall"
+            }
+        }
+        return raw.ifBlank { "FunAudioLLM/SenseVoiceSmall" }
+    }
+
+    private fun resolveAudioTranscriptionsEndpoint(baseUrl: String): String {
+        val t = baseUrl.trim().trimEnd('/')
+        return when {
+            t.endsWith("/audio/transcriptions") -> t
+            t.endsWith("/chat/completions") -> t.removeSuffix("/chat/completions") + "/audio/transcriptions"
+            else -> "$t/audio/transcriptions"
+        }
+    }
+
+    private fun parseTranscriptionText(respText: String): String {
+        val trimmed = respText.trim()
+        val raw = try {
+            val obj = JSONObject(trimmed)
+            obj.optString("text", obj.optString("transcript", "")).trim()
+        } catch (_: Exception) {
+            trimmed
+        }
+        // 清理 SenseVoice 可能残留的 <|zh|> / <|NEUTRAL|> / <|Speech|> 等元标记
+        return raw.replace(Regex("<\\|[^|]+\\|>"), "").trim()
     }
 
     private suspend fun executeStreamOnce(

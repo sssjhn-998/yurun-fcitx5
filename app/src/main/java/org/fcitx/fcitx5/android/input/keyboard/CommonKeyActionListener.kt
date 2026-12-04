@@ -178,15 +178,10 @@ class CommonKeyActionListener :
                     when (spaceKeyLongPressBehavior) {
                         SpaceLongPressBehavior.VoiceInput -> {
                             YuRunVoiceBridge.attachService(service)
-                            val voiceSub = InputMethodUtil.findVoiceSubtype(kbdPrefs.preferredVoiceInput.getValue())
-                            if (voiceSub != null) {
-                                InputMethodUtil.switchInputMethod(service, voiceSub.first, voiceSub.second)
-                            } else {
-                                val intent = Intent(context, YuRunVoiceActivity::class.java).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                context.startActivity(intent)
+                            val intent = Intent(context, YuRunVoiceActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             }
+                            context.startActivity(intent)
                         }
                         SpaceLongPressBehavior.None -> {}
                         SpaceLongPressBehavior.Enumerate -> service.postFcitxJob {

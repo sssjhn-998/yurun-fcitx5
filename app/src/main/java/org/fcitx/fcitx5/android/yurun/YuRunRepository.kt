@@ -26,6 +26,25 @@ class YuRunRepository(context: Context) {
             .apply()
     }
 
+    fun getVoiceConfig(): YuRunVoiceConfig {
+        return YuRunVoiceConfig(
+            useAiAsr = prefs.getBoolean(KEY_VOICE_USE_AI, true),
+            baseUrl = prefs.getString(KEY_VOICE_BASE_URL, "") ?: "",
+            apiKey = prefs.getString(KEY_VOICE_API_KEY, "") ?: "",
+            model = prefs.getString(KEY_VOICE_MODEL, "FunAudioLLM/SenseVoiceSmall")
+                ?.ifBlank { "FunAudioLLM/SenseVoiceSmall" } ?: "FunAudioLLM/SenseVoiceSmall"
+        )
+    }
+
+    fun saveVoiceConfig(config: YuRunVoiceConfig) {
+        prefs.edit()
+            .putBoolean(KEY_VOICE_USE_AI, config.useAiAsr)
+            .putString(KEY_VOICE_BASE_URL, config.baseUrl.trim())
+            .putString(KEY_VOICE_API_KEY, config.apiKey.trim())
+            .putString(KEY_VOICE_MODEL, config.model.trim().ifBlank { "FunAudioLLM/SenseVoiceSmall" })
+            .apply()
+    }
+
     fun getPersonas(): List<YuRunPersona> {
         val raw = prefs.getString(KEY_PERSONAS, null)
         if (!raw.isNullOrBlank()) {
@@ -113,5 +132,9 @@ class YuRunRepository(context: Context) {
         private const val KEY_PROXY = "github_proxy"
         private const val KEY_CN_MIRROR = "cn_mirror_enabled"
         private const val KEY_AUTO_UPDATE = "auto_check_update"
+        private const val KEY_VOICE_USE_AI = "voice_use_ai_asr"
+        private const val KEY_VOICE_BASE_URL = "voice_base_url"
+        private const val KEY_VOICE_API_KEY = "voice_api_key"
+        private const val KEY_VOICE_MODEL = "voice_model"
     }
 }

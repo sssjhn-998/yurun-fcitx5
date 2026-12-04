@@ -15,6 +15,28 @@ data class YuRunApiConfig(
     val autoReturnToKeyboard: Boolean = false
 )
 
+data class YuRunVoiceConfig(
+    val useAiAsr: Boolean = true,
+    val baseUrl: String = "",
+    val apiKey: String = "",
+    val model: String = "FunAudioLLM/SenseVoiceSmall"
+)
+
+data class YuRunVoicePreset(
+    val label: String,
+    val baseUrl: String,
+    val model: String
+) {
+    companion object {
+        val ALL = listOf(
+            YuRunVoicePreset("硅基流动(免费推荐)", "https://api.siliconflow.cn/v1", "FunAudioLLM/SenseVoiceSmall"),
+            YuRunVoicePreset("智谱 GLM-ASR", "https://open.bigmodel.cn/api/paas/v4", "glm-asr"),
+            YuRunVoicePreset("OpenAI Whisper", "https://api.openai.com/v1", "whisper-1"),
+            YuRunVoicePreset("Groq Whisper", "https://api.groq.com/openai/v1", "whisper-large-v3-turbo")
+        )
+    }
+}
+
 enum class YuRunModifier(val label: String, val instruction: String) {
     NONE("标准润色", ""),
     REGENERATE("换一版", "请换一种更自然、不同于上一版的表达方式，保留原意和对象风格。"),

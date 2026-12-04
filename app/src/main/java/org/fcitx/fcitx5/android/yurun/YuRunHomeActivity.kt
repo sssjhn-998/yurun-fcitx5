@@ -86,6 +86,10 @@ class YuRunHomeActivity : AppCompatActivity() {
     private lateinit var btnFetchModels: Button
     private lateinit var swAutoReturn: SwitchCompat
     private lateinit var tvTestStatus: TextView
+    private lateinit var swVoiceUseAi: SwitchCompat
+    private lateinit var etVoiceBaseUrl: EditText
+    private lateinit var etVoiceApiKey: EditText
+    private lateinit var etVoiceModel: EditText
     private lateinit var personasContainer: LinearLayout
 
     // Settings dynamic views
@@ -602,6 +606,64 @@ class YuRunHomeActivity : AppCompatActivity() {
         }
         apiCard.addView(tvTestStatus)
         root.addView(apiCard)
+
+        // 高精度 AI 语音识别设置（长按空格触发）
+        root.addView(sectionHeader("AI 高精度语音输入（长按空格键触发）"))
+        val voiceCard = appleCard()
+        swVoiceUseAi = appleSwitch("启用 AI 高精度语音转写（替代系统语音）").apply {
+            setPadding(0, 0, 0, dp(8))
+        }
+        voiceCard.addView(swVoiceUseAi)
+
+        val voicePresetScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val voicePresetRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        YuRunVoicePreset.ALL.forEach { preset ->
+            val chip = TextView(this).apply {
+                text = preset.label
+                setTextColor(accent)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                typeface = Typeface.DEFAULT_BOLD
+                background = pillBg(subtleBg, 16f)
+                setPadding(dp(12), dp(7), dp(12), dp(7))
+                setOnClickListener {
+                    etVoiceBaseUrl.setText(preset.baseUrl)
+                    etVoiceModel.setText(preset.model)
+                    Toast.makeText(this@YuRunHomeActivity, "已填入 ${preset.label}", Toast.LENGTH_SHORT).show()
+                }
+            }
+            voicePresetRow.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(8)
+            })
+        }
+        voicePresetScroll.addView(voicePresetRow)
+        voiceCard.addView(voicePresetScroll)
+
+        voiceCard.addView(fieldLabel("语音接口 Base URL（留空则自动复用上方主接口）"))
+        etVoiceBaseUrl = appleEditText("留空复用主接口，或填 https://api.siliconflow.cn/v1")
+        voiceCard.addView(etVoiceBaseUrl)
+
+        voiceCard.addView(fieldLabel("语音 API Key（留空则自动复用上方主 Key）"))
+        etVoiceApiKey = appleEditText("留空复用主 Key，或单独填硅基流动免费 Key").apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        voiceCard.addView(etVoiceApiKey)
+
+        voiceCard.addView(fieldLabel("语音识别模型"))
+        etVoiceModel = appleEditText("FunAudioLLM/SenseVoiceSmall")
+        voiceCard.addView(etVoiceModel)
+
+        voiceCard.addView(TextView(this).apply {
+            text = "推荐硅基流动免费 SenseVoiceSmall：中文、方言与中英混说自带标点，准确率远超手机系统语音。"
+            setTextColor(textSecondary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setPadding(0, dp(8), 0, dp(10))
+        })
+
+        voiceCard.addView(appleButton("保存语音配置", filled = true) {
+            repository.saveVoiceConfig(readVoiceConfig())
+            Toast.makeText(this, "语音配置已保存，长按空格即可体验", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
+        root.addView(voiceCard)
 
         // 聊天对象模板
         val personaHeaderRow = LinearLayout(this).apply {
@@ -1153,6 +1215,12 @@ class YuRunHomeActivity : AppCompatActivity() {
         etModel.setText(cfg.model)
         swAutoReturn.isChecked = cfg.autoReturnToKeyboard
 
+        val voiceCfg = repository.getVoiceConfig()
+        swVoiceUseAi.isChecked = voiceCfg.useAiAsr
+        etVoiceBaseUrl.setText(voiceCfg.baseUrl)
+        etVoiceApiKey.setText(voiceCfg.apiKey)
+        etVoiceModel.setText(voiceCfg.model)
+
         etRepo.setText(repository.getGithubRepo())
         etProxy.setText(repository.getCustomProxy())
         swCnMirror.isChecked = repository.isCnMirrorEnabled()
@@ -1164,6 +1232,13 @@ class YuRunHomeActivity : AppCompatActivity() {
         apiKey = etApiKey.text.toString().trim(),
         model = etModel.text.toString().trim(),
         autoReturnToKeyboard = swAutoReturn.isChecked
+    )
+
+    private fun readVoiceConfig() = YuRunVoiceConfig(
+        useAiAsr = swVoiceUseAi.isChecked,
+        baseUrl = etVoiceBaseUrl.text.toString().trim(),
+        apiKey = etVoiceApiKey.text.toString().trim(),
+        model = etVoiceModel.text.toString().trim().ifBlank { "FunAudioLLM/SenseVoiceSmall" }
     )
 
     private fun saveUpdateInputs() {
