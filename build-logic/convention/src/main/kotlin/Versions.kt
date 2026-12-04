@@ -31,6 +31,7 @@ object Versions {
             "x86_64" -> 4
             else -> 0
         }
-        return baseVersionCode * 10 + abiId
+        val dynamicBase = System.getenv("YURUN_VERSION_CODE")?.toIntOrNull() ?: baseVersionCode
+        return dynamicBase * 10 + abiId
     }
 }

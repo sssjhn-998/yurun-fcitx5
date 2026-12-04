@@ -24,7 +24,7 @@ data class YuRunReleaseInfo(
 object YuRunUpdater {
 
     const val DEFAULT_REPO = "sssjhn-998/yurun-fcitx5"
-    const val CURRENT_VERSION = "2.3.0"
+    const val CURRENT_VERSION = "2.3.1"
 
     private val CN_MIRRORS = listOf(
         "https://ghfast.top/",
@@ -164,11 +164,15 @@ object YuRunUpdater {
             val total = conn.contentLengthLong
             val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.cacheDir
             if (!dir.exists()) dir.mkdirs()
+            val partFile = File(dir, "yurun-fcitx5-update.apk.part")
             val outFile = File(dir, "yurun-fcitx5-update.apk")
+            if (partFile.exists()) partFile.delete()
+            if (outFile.exists()) outFile.delete()
+
+            var downloaded = 0L
             conn.inputStream.use { input ->
-                FileOutputStream(outFile).use { output ->
+                FileOutputStream(partFile).use { output ->
                     val buf = ByteArray(16384)
-                    var downloaded = 0L
                     var lastPct = -1
                     while (true) {
                         val n = input.read(buf)
@@ -187,7 +191,18 @@ object YuRunUpdater {
                 }
             }
             conn.disconnect()
-            if (outFile.length() < 500_000L) return Result.failure(IOException("文件不完整"))
+            if (total > 0 && downloaded != total) {
+                partFile.delete()
+                return Result.failure(IOException("下载未完整（$downloaded/$total），自动切换下一线路"))
+            }
+            if (partFile.length() < 5_000_000L) {
+                partFile.delete()
+                return Result.failure(IOException("文件不完整，自动切换下一线路"))
+            }
+            if (!partFile.renameTo(outFile)) {
+                partFile.copyTo(outFile, overwrite = true)
+                partFile.delete()
+            }
             Result.success(outFile)
         } catch (e: Exception) {
             Result.failure(IOException(e.message ?: "连接超时", e))

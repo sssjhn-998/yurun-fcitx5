@@ -46,8 +46,11 @@ jobs:
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           VER="${TAG#v}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "${VER}"
+          VCODE=$(( ${MAJOR:-2} * 10000 + ${MINOR:-0} * 100 + ${PATCH:-0} ))
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version_name=${VER}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VCODE}" >> "$GITHUB_OUTPUT"
 
       - name: Decode release keystore
         env:
@@ -71,6 +74,7 @@ jobs:
       - name: Build arm64-v8a signed Release APK
         env:
           BUILD_ABI: arm64-v8a
+          YURUN_VERSION_CODE: ${{ steps.ver.outputs.version_code }}
           YURUN_KEYSTORE_PATH: ${{ github.workspace }}/yurun-release.jks
           YURUN_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           YURUN_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}

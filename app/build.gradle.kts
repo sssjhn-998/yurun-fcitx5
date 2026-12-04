@@ -42,6 +42,9 @@ android {
                 storePassword = System.getenv("YURUN_KEYSTORE_PASSWORD") ?: "yurun123456"
                 keyAlias = System.getenv("YURUN_KEY_ALIAS") ?: "yurun"
                 keyPassword = System.getenv("YURUN_KEY_PASSWORD") ?: "yurun123456"
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
