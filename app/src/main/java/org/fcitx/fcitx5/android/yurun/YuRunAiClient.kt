@@ -189,7 +189,12 @@ ${persona.systemPrompt}"""
             if (code !in 200..299) {
                 val err = extractErrorMessage(body).ifBlank { "HTTP $code" }
                 val rateLimited = code == 429 || body.contains("1302") || err.contains("速率限制")
-                return Result.failure<String>(IOException("请求失败：$err")) to rateLimited
+                val friendlyErr = if (rateLimited) {
+                    "该平台免费池当前限流（$err）。建议换用「硅基流动(免费推荐)」或「魔搭(每日免费)」"
+                } else {
+                    "请求失败：$err"
+                }
+                return Result.failure<String>(IOException(friendlyErr)) to rateLimited
             }
             val content = extractAssistantContent(body)
             if (content.isBlank()) {

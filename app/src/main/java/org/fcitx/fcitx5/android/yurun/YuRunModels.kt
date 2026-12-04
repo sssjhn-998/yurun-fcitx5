@@ -9,9 +9,9 @@ data class YuRunPersona(
 )
 
 data class YuRunApiConfig(
-    val baseUrl: String = "https://open.bigmodel.cn/api/paas/v4",
+    val baseUrl: String = "https://api.siliconflow.cn/v1",
     val apiKey: String = "",
-    val model: String = "glm-4-flash-250414",
+    val model: String = "Qwen/Qwen2.5-7B-Instruct",
     val autoReturnToKeyboard: Boolean = false
 )
 
@@ -34,9 +34,10 @@ data class YuRunProviderPreset(
 ) {
     companion object {
         val ALL = listOf(
-            YuRunProviderPreset("智谱(免费)", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash-250414"),
-            YuRunProviderPreset("硅基流动(免费)", "https://api.siliconflow.cn/v1", "Qwen/Qwen2.5-7B-Instruct"),
+            YuRunProviderPreset("硅基流动(免费推荐)", "https://api.siliconflow.cn/v1", "Qwen/Qwen2.5-7B-Instruct"),
+            YuRunProviderPreset("魔搭(每日免费)", "https://api-inference.modelscope.cn/v1", "Qwen/Qwen2.5-72B-Instruct"),
             YuRunProviderPreset("混元(免费)", "https://api.hunyuan.cloud.tencent.com/v1", "hunyuan-lite"),
+            YuRunProviderPreset("智谱(免费)", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash-250414"),
             YuRunProviderPreset("DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"),
             YuRunProviderPreset("通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"),
             YuRunProviderPreset("豆包(火山)", "https://ark.cn-beijing.volces.com/api/v3", "doubao-1-5-pro-32k-250115"),

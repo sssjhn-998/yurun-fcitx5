@@ -10,9 +10,9 @@ class YuRunRepository(context: Context) {
 
     fun getApiConfig(): YuRunApiConfig {
         return YuRunApiConfig(
-            baseUrl = prefs.getString(KEY_BASE_URL, "https://open.bigmodel.cn/api/paas/v4") ?: "https://open.bigmodel.cn/api/paas/v4",
+            baseUrl = prefs.getString(KEY_BASE_URL, "https://api.siliconflow.cn/v1") ?: "https://api.siliconflow.cn/v1",
             apiKey = prefs.getString(KEY_API_KEY, "") ?: "",
-            model = prefs.getString(KEY_MODEL, "glm-4-flash-250414") ?: "glm-4-flash-250414",
+            model = prefs.getString(KEY_MODEL, "Qwen/Qwen2.5-7B-Instruct") ?: "Qwen/Qwen2.5-7B-Instruct",
             autoReturnToKeyboard = prefs.getBoolean(KEY_AUTO_RETURN, false)
         )
     }

@@ -1,5 +1,6 @@
 package org.fcitx.fcitx5.android.yurun
 
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
@@ -22,9 +23,12 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import splitties.dimensions.dp
@@ -64,6 +68,7 @@ class YuRunSettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         repository = YuRunRepository(this)
         personas = repository.getPersonas().toMutableList()
 
@@ -71,7 +76,8 @@ class YuRunSettingsActivity : AppCompatActivity() {
         window.navigationBarColor = pageBg
         supportActionBar?.hide()
 
-        setContentView(buildAppleStyleUi())
+        val rootScroll = buildAppleStyleUi()
+        setContentView(rootScroll)
         loadSavedValues()
 
         if (repository.isAutoCheckUpdate()) {
@@ -85,7 +91,12 @@ class YuRunSettingsActivity : AppCompatActivity() {
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(22), dp(18), dp(36))
+            setPadding(dp(18), dp(24), dp(18), dp(36))
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(scroll) { _, insets ->
+            val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            root.setPadding(dp(18), sysBars.top + dp(14), dp(18), sysBars.bottom + dp(28))
+            insets
         }
         scroll.addView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -182,10 +193,7 @@ class YuRunSettingsActivity : AppCompatActivity() {
         })
         apiCard.addView(modelRow)
 
-        swAutoReturn = SwitchCompat(this).apply {
-            text = "润色替换后自动切回 26 键拼音键盘"
-            setTextColor(textPrimary)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        swAutoReturn = appleSwitch("润色替换后自动切回 26 键拼音键盘").apply {
             setPadding(0, dp(12), 0, dp(4))
         }
         apiCard.addView(swAutoReturn)
@@ -273,15 +281,8 @@ class YuRunSettingsActivity : AppCompatActivity() {
         root.addView(sectionHeader("远程自动更新（国内高速多线路）"))
         val updateCard = appleCard()
 
-        swAutoUpdate = SwitchCompat(this).apply {
-            text = "打开设置时自动检查新版本"
-            setTextColor(textPrimary)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        }
-        swCnMirror = SwitchCompat(this).apply {
-            text = "启用国内多镜像高速通道（免梯子秒下载）"
-            setTextColor(textPrimary)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        swAutoUpdate = appleSwitch("打开设置时自动检查新版本")
+        swCnMirror = appleSwitch("启用国内多镜像高速通道（免梯子秒下载）").apply {
             setPadding(0, dp(6), 0, 0)
         }
         updateCard.addView(swAutoUpdate)
@@ -618,6 +619,17 @@ class YuRunSettingsActivity : AppCompatActivity() {
         background = pillBg(if (filled) accent else subtleBg, 22f)
         setTextColor(if (filled) Color.WHITE else accent)
         setOnClickListener { onClick() }
+    }
+
+    private fun appleSwitch(label: String) = SwitchCompat(this).apply {
+        text = label
+        setTextColor(textPrimary)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        thumbTintList = ColorStateList.valueOf(Color.WHITE)
+        trackTintList = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(successColor, subtleBg)
+        )
     }
 
     private fun pillBg(color: Int, radiusDp: Float) = GradientDrawable().apply {

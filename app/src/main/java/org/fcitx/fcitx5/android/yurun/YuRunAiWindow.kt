@@ -51,7 +51,7 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
     private lateinit var btnRegen: TextView
     private lateinit var btnShorter: TextView
     private lateinit var btnSofter: TextView
-    private lateinit var btnModeSwitch: TextView
+    private var btnModeSwitch: TextView? = null
 
     override val title: String = "✦ 语润 AI"
 
@@ -61,11 +61,12 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, context.dp(6), 0)
 
-            btnModeSwitch = createBarPill("帮我回", filled = true) {
+            val modeBtn = createBarPill(if (replyMode) "润色模式" else "帮我回", filled = true) {
                 replyMode = !replyMode
                 updateModeUi()
             }
-            addView(btnModeSwitch)
+            btnModeSwitch = modeBtn
+            addView(modeBtn)
 
             val btnSettings = createBarPill("设置", filled = false) {
                 val intent = Intent(context, YuRunSettingsActivity::class.java).apply {
@@ -154,6 +155,7 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
 
     override fun onDetached() {
         aiJob?.cancel()
+        btnModeSwitch = null
     }
 
     private fun populatePersonaCards() {
@@ -213,7 +215,7 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
     private fun updateModeUi() {
         showSuggestionsView(false)
         if (replyMode) {
-            btnModeSwitch.text = "润色模式"
+            btnModeSwitch?.text = "润色模式"
             val clip = readLatestClipboard()
             if (clip.isBlank()) {
                 setStatus("帮回模式：先复制对方微信消息，再点下方对象生成 3 条回复")
@@ -221,7 +223,7 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
                 setStatus("帮回剪贴板：${clip.replace("\n", " ").take(24)}")
             }
         } else {
-            btnModeSwitch.text = "帮我回"
+            btnModeSwitch?.text = "帮我回"
             val current = getCurrentInputText()
             if (current.isBlank()) {
                 setStatus("打完大白话点对象一键替换，或点右上角「帮我回」")
