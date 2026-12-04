@@ -322,4 +322,6 @@
     <string name="keyboard_height_percent_base">键盘高度百分比</string>
     <string name="display_metrics">显示指标 (Resources.getDisplayMetrics)</string>
     <string name="real_size">真实尺寸 (Display.getRealSize)</string>
+    <string name="yurun_accessibility_label">语润屏幕读消息（帮我回）</string>
+    <string name="yurun_accessibility_desc">仅在您点击「语润帮我回」时读取当前聊天界面可见消息，用于生成高情商回复建议，绝不后台上传隐私数据。</string>
 </resources>

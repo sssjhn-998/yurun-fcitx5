@@ -28,6 +28,22 @@ import org.fcitx.fcitx5.android.input.wm.InputWindowManager
 import org.mechdancer.dependency.manager.must
 import splitties.dimensions.dp
 
+/**
+ * 跨面板持久化的润色会话状态：
+ * 即使开启了「润色后自动切回键盘」或用户临时收起再点开 AI✦，
+ * 依然保留本次润色前的原文、上次润色结果与对象，保证「撤回原文 / 换一版 / 更简短 / 更委婉」随时可用。
+ */
+object YuRunPolishSession {
+    var originalText: String? = null
+    var lastPolishedText: String? = null
+    var lastPersona: YuRunPersona? = null
+
+    fun clear() {
+        originalText = null
+        lastPolishedText = null
+    }
+}
+
 class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
 
     private val service: FcitxInputMethodService by manager.inputMethodService()
@@ -38,11 +54,14 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
     private var aiJob: Job? = null
 
     private var replyMode = false
-    private var lastRawText: String? = null
-    private var lastPolishedText: String? = null
-    private var lastPersona: YuRunPersona? = null
+    private var preferClipboardInReply = false
+    private var activeScreenSnapshot: ChatScreenSnapshot? = null
 
     private lateinit var tvStatus: TextView
+    private lateinit var replyContextBar: LinearLayout
+    private lateinit var tvReplyContext: TextView
+    private lateinit var btnReplySourcePrimary: TextView
+    private lateinit var btnReplySourceSecondary: TextView
     private lateinit var personaGrid: GridLayout
     private lateinit var suggestionsScroll: ScrollView
     private lateinit var suggestionsContainer: LinearLayout
@@ -63,6 +82,7 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
 
             val modeBtn = createBarPill(if (replyMode) "润色模式" else "帮我回", filled = true) {
                 replyMode = !replyMode
+                preferClipboardInReply = false
                 updateModeUi()
             }
             btnModeSwitch = modeBtn
@@ -96,6 +116,42 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
         }
         root.addView(tvStatus, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
+        // 帮我回模式专属：屏幕聊天上下文卡片（自动读屏 / 一键开启读屏 / 切换剪贴板）
+        replyContextBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            background = roundedBg(theme.keyBackgroundColor, 12f, theme.dividerColor)
+            setPadding(context.dp(10), context.dp(6), context.dp(8), context.dp(6))
+        }
+        tvReplyContext = TextView(context).apply {
+            setTextColor(theme.keyTextColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        btnReplySourcePrimary = TextView(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(context.dp(8), context.dp(4), context.dp(8), context.dp(4))
+        }
+        btnReplySourceSecondary = TextView(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            gravity = Gravity.CENTER
+            setPadding(context.dp(7), context.dp(4), context.dp(7), context.dp(4))
+        }
+        replyContextBar.addView(tvReplyContext, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = context.dp(6)
+        })
+        replyContextBar.addView(btnReplySourcePrimary, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        replyContextBar.addView(btnReplySourceSecondary, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = context.dp(4)
+        })
+        root.addView(replyContextBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = context.dp(6)
+        })
+
         // 对象 3 列网格
         personaGrid = GridLayout(context).apply {
             columnCount = 3
@@ -122,19 +178,30 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
             setPadding(0, context.dp(6), 0, 0)
         }
         btnUndo = createActionButton("撤回原文") {
-            val raw = lastRawText ?: return@createActionButton
+            aiJob?.cancel()
+            val raw = YuRunPolishSession.originalText
+            if (raw.isNullOrBlank()) {
+                setStatus("暂无可撤回的原文记录")
+                return@createActionButton
+            }
             replaceInputText(raw)
-            setStatus("已撤回原文")
-            setModifiersEnabled(undo = false, regen = lastPersona != null)
+            YuRunPolishSession.lastPolishedText = null
+            setStatus("已撤回原文：${raw.replace("\n", " ").take(20)}")
+            btnUndo.isEnabled = false
+            btnUndo.alpha = 0.4f
+            listOf(btnRegen, btnShorter, btnSofter).forEach {
+                it.isEnabled = true
+                it.alpha = 1f
+            }
         }
         btnRegen = createActionButton("换一版") {
-            lastPersona?.let { runPolish(it, YuRunModifier.REGENERATE) }
+            runModifierPolish(YuRunModifier.REGENERATE)
         }
         btnShorter = createActionButton("更简短") {
-            lastPersona?.let { runPolish(it, YuRunModifier.SHORTER) }
+            runModifierPolish(YuRunModifier.SHORTER)
         }
         btnSofter = createActionButton("更委婉") {
-            lastPersona?.let { runPolish(it, YuRunModifier.SOFTER) }
+            runModifierPolish(YuRunModifier.SOFTER)
         }
         listOf(btnUndo, btnRegen, btnShorter, btnSofter).forEachIndexed { idx, btn ->
             val lp = LinearLayout.LayoutParams(0, context.dp(34), 1f).apply {
@@ -149,9 +216,15 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
 
     override fun onAttached() {
         replyMode = false
-        setModifiersEnabled(undo = false, regen = false)
+        preferClipboardInReply = false
+        // 如果当前输入框已经清空（说明刚才的消息已发送），则自动重置上次润色历史
+        val current = getCurrentInputText().trim()
+        if (current.isEmpty()) {
+            YuRunPolishSession.clear()
+        }
         populatePersonaCards()
         updateModeUi()
+        refreshModifierButtons()
     }
 
     override fun onDetached() {
@@ -167,7 +240,7 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 background = roundedBg(theme.keyBackgroundColor, 14f, theme.dividerColor)
-                setPadding(context.dp(6), context.dp(10), context.dp(6), context.dp(10))
+                setPadding(context.dp(6), context.dp(9), context.dp(6), context.dp(9))
                 setOnClickListener {
                     if (replyMode) {
                         runSuggestReplies(persona)
@@ -217,40 +290,157 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
         showSuggestionsView(false)
         if (replyMode) {
             btnModeSwitch?.text = "润色模式"
-            val clip = readLatestClipboard()
-            if (clip.isBlank()) {
-                setStatus("帮回模式：先复制对方微信消息，再点下方对象生成 3 条回复")
-            } else {
-                setStatus("帮回剪贴板：${clip.replace("\n", " ").take(24)}")
-            }
+            replyContextBar.visibility = View.VISIBLE
+            bottomBar.visibility = View.GONE
+            refreshReplyContextUi()
         } else {
             btnModeSwitch?.text = "帮我回"
-            val current = getCurrentInputText()
-            if (current.isBlank()) {
-                setStatus("打完大白话点对象一键替换，或点右上角「帮我回」")
-            } else {
-                setStatus("待润色：${current.replace("\n", " ").take(26)}")
+            replyContextBar.visibility = View.GONE
+            bottomBar.visibility = View.VISIBLE
+            val current = getCurrentInputText().trim()
+            val hasOrig = !YuRunPolishSession.originalText.isNullOrBlank()
+            when {
+                current.isBlank() -> setStatus("打完大白话点对象一键润色，或点右上角「帮我回」")
+                hasOrig && current == YuRunPolishSession.lastPolishedText -> {
+                    val pName = YuRunPolishSession.lastPersona?.name ?: "AI"
+                    setStatus("当前为「$pName」润色版，可点下方撤回原文或微调")
+                }
+                else -> setStatus("待润色：${current.replace("\n", " ").take(26)}")
             }
+            refreshModifierButtons()
         }
     }
 
+    private fun refreshReplyContextUi() {
+        val accessEnabled = YuRunChatReaderService.isServiceEnabled(context)
+        val currentDraft = getCurrentInputText().trim()
+        activeScreenSnapshot = if (accessEnabled && !preferClipboardInReply) {
+            YuRunChatReaderService.captureChatContext(currentDraft)
+        } else {
+            null
+        }
+        val snap = activeScreenSnapshot
+        val clip = readLatestClipboard()
+
+        if (!accessEnabled) {
+            // 未开启无障碍读屏：展示一键开启引导 + 剪贴板兜底
+            tvReplyContext.text = if (clip.isNotBlank()) {
+                "📋 当前读剪贴板：${clip.replace("\n", " ").take(20)}\n开启读屏后可直接看懂微信聊天记录"
+            } else {
+                "👁 开启「屏幕读消息」即可直接看懂微信聊天框，无需手动复制"
+            }
+            btnReplySourcePrimary.text = "开启读屏 ›"
+            btnReplySourcePrimary.background = roundedBg(theme.accentKeyBackgroundColor, 10f, 0)
+            btnReplySourcePrimary.setTextColor(theme.accentKeyTextColor)
+            btnReplySourcePrimary.setOnClickListener {
+                YuRunChatReaderService.openAccessibilitySettings(context)
+            }
+            btnReplySourceSecondary.visibility = View.GONE
+            setStatus(
+                if (clip.isNotBlank()) "帮我回：点下方对象生成 3 条回复（或点右侧开启自动读屏）"
+                else "帮我回：请点「开启读屏」自动识别聊天框，或先复制对方消息"
+            )
+            return
+        }
+
+        if (!preferClipboardInReply && snap != null && snap.messages.isNotEmpty()) {
+            val preview = snap.latestIncoming.replace("\n", " ").take(24)
+            tvReplyContext.text = "💬 已看懂屏幕对话（${snap.messages.size} 条）\n对方：$preview"
+            btnReplySourcePrimary.text = "刷新"
+            btnReplySourcePrimary.background = roundedBg(theme.accentKeyBackgroundColor, 10f, 0)
+            btnReplySourcePrimary.setTextColor(theme.accentKeyTextColor)
+            btnReplySourcePrimary.setOnClickListener {
+                preferClipboardInReply = false
+                refreshReplyContextUi()
+            }
+            btnReplySourceSecondary.visibility = View.VISIBLE
+            btnReplySourceSecondary.text = "剪贴板"
+            btnReplySourceSecondary.background = roundedBg(theme.keyboardColor, 10f, theme.dividerColor)
+            btnReplySourceSecondary.setTextColor(theme.altKeyTextColor)
+            btnReplySourceSecondary.setOnClickListener {
+                preferClipboardInReply = true
+                refreshReplyContextUi()
+            }
+            setStatus("帮我回：已自动读取当前聊天记录，点下方对象生成 3 条回复")
+        } else if (preferClipboardInReply) {
+            tvReplyContext.text = if (clip.isNotBlank()) {
+                "📋 已切至剪贴板：${clip.replace("\n", " ").take(26)}"
+            } else {
+                "📋 剪贴板为空，可切换回自动读取屏幕对话"
+            }
+            btnReplySourcePrimary.text = "切回读屏"
+            btnReplySourcePrimary.background = roundedBg(theme.accentKeyBackgroundColor, 10f, 0)
+            btnReplySourcePrimary.setTextColor(theme.accentKeyTextColor)
+            btnReplySourcePrimary.setOnClickListener {
+                preferClipboardInReply = false
+                refreshReplyContextUi()
+            }
+            btnReplySourceSecondary.visibility = View.GONE
+            setStatus("帮我回（剪贴板模式）：点下方对象生成 3 条回复")
+        } else {
+            // 无障碍已开启，但当前界面未检测到聊天消息
+            tvReplyContext.text = if (clip.isNotBlank()) {
+                "未检测到聊天泡，已自动回退剪贴板：${clip.replace("\n", " ").take(20)}"
+            } else {
+                "未读取到聊天记录，请确认停留在微信聊天页后点「刷新」"
+            }
+            btnReplySourcePrimary.text = "刷新读屏"
+            btnReplySourcePrimary.background = roundedBg(theme.accentKeyBackgroundColor, 10f, 0)
+            btnReplySourcePrimary.setTextColor(theme.accentKeyTextColor)
+            btnReplySourcePrimary.setOnClickListener {
+                preferClipboardInReply = false
+                refreshReplyContextUi()
+            }
+            btnReplySourceSecondary.visibility = View.GONE
+            setStatus("帮我回：点「刷新读屏」获取聊天记录，再选对象")
+        }
+    }
+
+    private fun runModifierPolish(modifier: YuRunModifier) {
+        val persona = YuRunPolishSession.lastPersona ?: repository.getPersonas().firstOrNull() ?: return
+        runPolish(persona, modifier)
+    }
+
     private fun runPolish(persona: YuRunPersona, modifier: YuRunModifier) {
+        val currentInput = getCurrentInputText().trim()
         val raw = if (modifier == YuRunModifier.NONE) {
-            val current = getCurrentInputText().trim()
-            if (current.isBlank()) {
+            if (currentInput.isBlank()) {
                 setStatus("当前输入框为空，请先输入大白话")
                 return
             }
-            lastRawText = current
-            lastPolishedText = null
-            current
+            // 若用户连续切换不同对象（如先点「领导」不满意，再直接点「同事」），始终保留最初那句原文！
+            if (YuRunPolishSession.originalText.isNullOrBlank() ||
+                currentInput != YuRunPolishSession.lastPolishedText
+            ) {
+                YuRunPolishSession.originalText = currentInput
+            }
+            YuRunPolishSession.originalText!!
         } else {
-            lastRawText ?: getCurrentInputText().trim()
+            val existingOrig = YuRunPolishSession.originalText
+            when {
+                !existingOrig.isNullOrBlank() -> existingOrig
+                currentInput.isNotBlank() -> {
+                    YuRunPolishSession.originalText = currentInput
+                    currentInput
+                }
+                else -> {
+                    setStatus("当前输入框为空，请先输入内容")
+                    return
+                }
+            }
         }
 
-        lastPersona = persona
+        val previousResult = if (modifier == YuRunModifier.NONE) {
+            null
+        } else {
+            YuRunPolishSession.lastPolishedText ?: currentInput.takeIf { it != raw }
+        }
+
+        YuRunPolishSession.lastPersona = persona
         val cfg = repository.getApiConfig()
         aiJob?.cancel()
+        // 开始润色即刻解锁「撤回原文」，随时可打断并还原
+        refreshModifierButtons()
         setStatus("正在按「${persona.name}」风格${if (modifier == YuRunModifier.NONE) "润色" else modifier.label}…")
 
         aiJob = service.lifecycleScope.launch {
@@ -259,43 +449,57 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
                 rawText = raw,
                 persona = persona,
                 modifier = modifier,
-                previousResult = if (modifier == YuRunModifier.NONE) null else lastPolishedText,
+                previousResult = previousResult,
                 onPartial = { partial ->
                     if (partial.isNotBlank()) {
+                        YuRunPolishSession.lastPolishedText = partial
                         replaceInputText(partial)
+                        if (!btnUndo.isEnabled) refreshModifierButtons()
                         setStatus("✦ 生成中：${partial.replace("\n", " ").take(22)}…")
                     }
                 }
             )
             res.onSuccess { polished ->
-                lastPolishedText = polished
+                YuRunPolishSession.lastPolishedText = polished
                 replaceInputText(polished)
-                setModifiersEnabled(undo = !lastRawText.isNullOrBlank(), regen = true)
-                setStatus("已替换为「${persona.name}」版本（可撤回或微调）")
+                refreshModifierButtons()
+                setStatus("已替换为「${persona.name}」版 · 不满意可点下方撤回或微调")
                 if (cfg.autoReturnToKeyboard && modifier == YuRunModifier.NONE) {
                     windowManager.attachWindow(KeyboardWindow)
                 }
             }.onFailure { err ->
+                refreshModifierButtons()
                 setStatus(err.message ?: "润色失败，请检查设置页 API 配置")
             }
         }
     }
 
     private fun runSuggestReplies(persona: YuRunPersona) {
-        val clip = readLatestClipboard()
-        if (clip.isBlank()) {
-            setStatus("请先长按复制对方发来的微信消息，再点对象")
+        val currentDraft = getCurrentInputText().trim()
+        val accessEnabled = YuRunChatReaderService.isServiceEnabled(context)
+        if (accessEnabled && !preferClipboardInReply) {
+            activeScreenSnapshot = YuRunChatReaderService.captureChatContext(currentDraft)
+        }
+        val screenText = if (!preferClipboardInReply) activeScreenSnapshot?.formattedContext.orEmpty() else ""
+        val contextSource = screenText.ifBlank { readLatestClipboard() }
+
+        if (contextSource.isBlank()) {
+            setStatus(
+                if (accessEnabled) "未读到聊天记录，请点上方「刷新读屏」或复制对方消息"
+                else "请点上方「开启读屏」自动识别微信消息，或先复制对方消息"
+            )
             return
         }
-        val intentHint = getCurrentInputText().trim()
+
         val cfg = repository.getApiConfig()
         aiJob?.cancel()
-        setStatus("正在为「${persona.name}」生成 3 条高情商回复…")
+        val sourceLabel = if (screenText.isNotBlank()) "屏幕对话" else "剪贴板"
+        setStatus("已读取$sourceLabel，正在为「${persona.name}」生成 3 条高情商回复…")
 
         aiJob = service.lifecycleScope.launch {
-            val res = YuRunAiClient.suggestReplies(cfg, clip, persona, intentHint)
+            val res = YuRunAiClient.suggestReplies(cfg, contextSource, persona, currentDraft)
             res.onSuccess { list ->
-                renderSuggestions(list)
+                renderSuggestions(list, persona)
                 setStatus("点选任意一条直接填入输入框")
             }.onFailure { err ->
                 setStatus(err.message ?: "生成回复失败，请检查设置")
@@ -303,7 +507,7 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
         }
     }
 
-    private fun renderSuggestions(list: List<YuRunReplySuggestion>) {
+    private fun renderSuggestions(list: List<YuRunReplySuggestion>, persona: YuRunPersona) {
         suggestionsContainer.removeAllViews()
         list.forEach { item ->
             val card = LinearLayout(context).apply {
@@ -311,6 +515,12 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
                 background = roundedBg(theme.keyBackgroundColor, 14f, theme.dividerColor)
                 setPadding(context.dp(12), context.dp(9), context.dp(12), context.dp(9))
                 setOnClickListener {
+                    val before = getCurrentInputText().trim()
+                    if (before.isNotEmpty()) {
+                        YuRunPolishSession.originalText = before
+                    }
+                    YuRunPolishSession.lastPolishedText = item.content
+                    YuRunPolishSession.lastPersona = persona
                     replaceInputText(item.content)
                     showSuggestionsView(false)
                     windowManager.attachWindow(KeyboardWindow)
@@ -338,6 +548,7 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
         }
         val btnBackGrid = createActionButton("← 返回重选对象") {
             showSuggestionsView(false)
+            refreshReplyContextUi()
         }
         suggestionsContainer.addView(
             btnBackGrid,
@@ -349,36 +560,36 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
     private fun showSuggestionsView(show: Boolean) {
         (personaGrid.parent as? View)?.visibility = if (show) View.GONE else View.VISIBLE
         suggestionsScroll.visibility = if (show) View.VISIBLE else View.GONE
-        bottomBar.visibility = if (show) View.GONE else View.VISIBLE
+        replyContextBar.visibility = if (!show && replyMode) View.VISIBLE else View.GONE
+        bottomBar.visibility = if (!show && !replyMode) View.VISIBLE else View.GONE
     }
 
     private fun getCurrentInputText(): String {
         val ic = service.currentInputConnection ?: return ""
-        val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
-        if (extracted?.text != null) return extracted.text.toString()
         val before = ic.getTextBeforeCursor(5000, 0)?.toString().orEmpty()
         val after = ic.getTextAfterCursor(5000, 0)?.toString().orEmpty()
-        return before + after
+        val combined = before + after
+        if (combined.isNotEmpty()) return combined
+        val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
+        return extracted?.text?.toString().orEmpty()
     }
 
     private fun replaceInputText(newText: String) {
         val ic = service.currentInputConnection ?: return
         ic.beginBatchEdit()
         try {
-            val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
-            if (extracted?.text != null) {
-                ic.setSelection(0, extracted.text.length)
-                ic.commitText(newText, 1)
+            ic.finishComposingText()
+            val beforeLen = ic.getTextBeforeCursor(5000, 0)?.length ?: 0
+            val afterLen = ic.getTextAfterCursor(5000, 0)?.length ?: 0
+            if (beforeLen > 0 || afterLen > 0) {
+                ic.deleteSurroundingText(beforeLen, afterLen)
             } else {
-                val beforeLen = ic.getTextBeforeCursor(5000, 0)?.length ?: 0
-                val afterLen = ic.getTextAfterCursor(5000, 0)?.length ?: 0
-                if (beforeLen > 0 || afterLen > 0) {
-                    ic.deleteSurroundingText(beforeLen, afterLen)
-                } else {
-                    ic.performContextMenuAction(android.R.id.selectAll)
+                val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
+                if (extracted?.text != null && extracted.text.isNotEmpty()) {
+                    ic.setSelection(0, extracted.text.length)
                 }
-                ic.commitText(newText, 1)
             }
+            ic.commitText(newText, 1)
         } finally {
             ic.endBatchEdit()
         }
@@ -425,12 +636,17 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
         }
     }
 
-    private fun setModifiersEnabled(undo: Boolean, regen: Boolean) {
-        btnUndo.isEnabled = undo
-        btnUndo.alpha = if (undo) 1f else 0.4f
+    private fun refreshModifierButtons() {
+        val current = getCurrentInputText().trim()
+        val hasOriginal = !YuRunPolishSession.originalText.isNullOrBlank()
+        val canUndo = hasOriginal && current != YuRunPolishSession.originalText
+        val canModify = hasOriginal || current.isNotBlank()
+
+        btnUndo.isEnabled = canUndo
+        btnUndo.alpha = if (canUndo) 1f else 0.4f
         listOf(btnRegen, btnShorter, btnSofter).forEach {
-            it.isEnabled = regen
-            it.alpha = if (regen) 1f else 0.4f
+            it.isEnabled = canModify
+            it.alpha = if (canModify) 1f else 0.4f
         }
     }
 

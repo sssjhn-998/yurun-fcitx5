@@ -109,15 +109,15 @@ object YuRunAiClient {
         if (incomingContext.isBlank()) {
             return@withContext Result.failure(IllegalArgumentException("请先复制对方发来的微信消息"))
         }
-        val systemPrompt = """你是高情商微信回复助手。站在「我」的立场，针对「${persona.name}」生成 3 条不同分寸的简短中文回复，严禁 AI 套话。
+        val systemPrompt = """你是高情商微信回复助手。请仔细阅读聊天记录（可能包含多轮 [对方] 与 [我] 的对话，请重点回复最新一条 [对方] 的消息），站在「我」的立场，针对「${persona.name}」生成 3 条不同分寸的简短中文回复，严禁 AI 套话。
 只输出严格合法的 JSON 数组（不要 Markdown 代码块或任何解释）：
 [{"style":"稳妥得体","content":"..."},{"style":"简短秒回","content":"..."},{"style":"高情商缓冲","content":"..."}]
 对象规范：${persona.systemPrompt}"""
 
         val userPrompt = buildString {
-            append("对方消息：\n").append(incomingContext.trim())
+            append("当前聊天上下文：\n").append(incomingContext.trim())
             if (userIntent.isNotBlank()) {
-                append("\n我的意图：").append(userIntent.trim())
+                append("\n我打算表达的意思：").append(userIntent.trim())
             }
         }
 

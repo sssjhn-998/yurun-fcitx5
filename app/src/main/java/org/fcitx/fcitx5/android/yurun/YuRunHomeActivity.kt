@@ -90,6 +90,8 @@ class YuRunHomeActivity : AppCompatActivity() {
     private lateinit var etVoiceBaseUrl: EditText
     private lateinit var etVoiceApiKey: EditText
     private lateinit var etVoiceModel: EditText
+    private lateinit var tvScreenReadStatus: TextView
+    private lateinit var btnScreenReadToggle: Button
     private lateinit var personasContainer: LinearLayout
 
     // Settings dynamic views
@@ -183,6 +185,7 @@ class YuRunHomeActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateImeStatus()
+        refreshScreenReadStatus()
         refreshKeyboardPreviews()
         refreshSkinCards()
         refreshCornerButtons()
@@ -664,6 +667,27 @@ class YuRunHomeActivity : AppCompatActivity() {
             Toast.makeText(this, "语音配置已保存，长按空格即可体验", Toast.LENGTH_SHORT).show()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
         root.addView(voiceCard)
+
+        // 帮我回 · 屏幕自动读消息（无障碍服务开关）
+        root.addView(sectionHeader("帮我回 · 自动读取微信聊天记录"))
+        val readCard = appleCard()
+        tvScreenReadStatus = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, dp(4))
+        }
+        readCard.addView(tvScreenReadStatus)
+        readCard.addView(TextView(this).apply {
+            text = "开启系统无障碍「语润屏幕读消息」后，点击「帮我回」可直接看懂当前微信/QQ聊天框里的多轮对话，无需再手动复制粘贴。仅在您点击时本地读取，绝不后台上传。"
+            setTextColor(textSecondary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, 0, 0, dp(10))
+        })
+        btnScreenReadToggle = appleButton("前往系统无障碍一键开启", filled = true) {
+            YuRunChatReaderService.openAccessibilitySettings(this)
+        }
+        readCard.addView(btnScreenReadToggle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
+        root.addView(readCard)
 
         // 聊天对象模板
         val personaHeaderRow = LinearLayout(this).apply {
@@ -1197,6 +1221,20 @@ class YuRunHomeActivity : AppCompatActivity() {
         } else {
             tvImeStatus.text = "● 尚未在系统启用，请点击下方按钮开启并切换为「语润输入法」"
             tvImeStatus.setTextColor(textSecondary)
+        }
+    }
+
+    private fun refreshScreenReadStatus() {
+        if (!::tvScreenReadStatus.isInitialized) return
+        val enabled = YuRunChatReaderService.isServiceEnabled(this)
+        if (enabled) {
+            tvScreenReadStatus.text = "● 已开启「语润屏幕读消息」· 帮我回可直接看懂微信聊天框"
+            tvScreenReadStatus.setTextColor(successColor)
+            btnScreenReadToggle.text = "查看无障碍权限设置"
+        } else {
+            tvScreenReadStatus.text = "● 未开启屏幕读消息（当前帮我回仅读取剪贴板）"
+            tvScreenReadStatus.setTextColor(textSecondary)
+            btnScreenReadToggle.text = "前往系统无障碍一键开启"
         }
     }
 
