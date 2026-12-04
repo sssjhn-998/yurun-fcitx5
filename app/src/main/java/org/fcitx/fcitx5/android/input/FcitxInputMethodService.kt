@@ -759,6 +759,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         Timber.d("onStartInputView: restarting=$restarting")
+        org.fcitx.fcitx5.android.yurun.YuRunVoiceBridge.attachService(this)
+        org.fcitx.fcitx5.android.yurun.YuRunVoiceBridge.consumePendingText()?.let { voiceText ->
+            commitText(voiceText)
+        }
         postFcitxJob {
             focus(true)
         }

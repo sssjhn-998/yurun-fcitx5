@@ -246,6 +246,27 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
             }
         }
     }
+
+    override fun setPressed(pressed: Boolean) {
+        val wasPressed = isPressed
+        super.setPressed(pressed)
+        if (pressed != wasPressed) {
+            appearanceView.animate().cancel()
+            if (pressed) {
+                appearanceView.animate()
+                    .scaleX(0.94f)
+                    .scaleY(0.94f)
+                    .setDuration(40L)
+                    .start()
+            } else {
+                appearanceView.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(85L)
+                    .start()
+            }
+        }
+    }
 }
 
 @SuppressLint("ViewConstructor")

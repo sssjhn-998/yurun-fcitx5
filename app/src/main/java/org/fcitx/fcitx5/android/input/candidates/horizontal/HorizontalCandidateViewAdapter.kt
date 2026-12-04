@@ -9,7 +9,6 @@ import android.annotation.SuppressLint
 import android.view.ViewGroup
 import androidx.annotation.CallSuper
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.flexbox.FlexboxLayoutManager
 import org.fcitx.fcitx5.android.core.CandidateWord
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.candidates.CandidateItemUi
@@ -47,9 +46,9 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CandidateViewHolder {
         val ui = CandidateItemUi(parent.context, theme)
         ui.root.apply {
-            minimumWidth = dp(40)
-            setPaddingDp(10, 0, 10, 0)
-            layoutParams = FlexboxLayoutManager.LayoutParams(wrapContent, matchParent)
+            minimumWidth = dp(44)
+            setPaddingDp(12, 0, 12, 0)
+            layoutParams = RecyclerView.LayoutParams(wrapContent, matchParent)
         }
         return CandidateViewHolder(ui)
     }
@@ -63,5 +62,4 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
     override fun onViewRecycled(holder: CandidateViewHolder) {
         holder.clear()
     }
-
 }

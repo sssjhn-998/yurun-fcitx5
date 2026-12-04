@@ -37,6 +37,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import org.fcitx.fcitx5.android.data.InputFeedbacks.InputFeedbackMode
+import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemePreset
@@ -93,6 +95,10 @@ class YuRunHomeActivity : AppCompatActivity() {
     private lateinit var swCnMirror: SwitchCompat
     private lateinit var progressUpdate: ProgressBar
     private lateinit var tvUpdateStatus: TextView
+    private val hapticBtns = mutableListOf<Pair<Int, Button>>()
+    private lateinit var dictsContainer: LinearLayout
+    private lateinit var progressDict: ProgressBar
+    private lateinit var tvDictStatus: TextView
 
     private data class AppleSkinItem(
         val theme: Theme.Builtin,
@@ -140,12 +146,23 @@ class YuRunHomeActivity : AppCompatActivity() {
         refreshKeyboardPreviews()
         refreshSkinCards()
         refreshCornerButtons()
+        refreshHapticButtons()
+        refreshDictCenterUi()
 
         val initialTab = intent?.getIntExtra(EXTRA_TAB, TAB_HOME) ?: TAB_HOME
         selectTab(initialTab)
 
         if (SetupActivity.shouldShowUp()) {
             startActivity(Intent(this, SetupActivity::class.java))
+        }
+
+        // 首次启动自动导入随包预置的常用中文词库（网络热词 / 萌娘百科 / 汉语成语词典）
+        lifecycleScope.launch {
+            val count = YuRunDictCenter.installPrebuiltDictsIfNeeded(this@YuRunHomeActivity)
+            if (count > 0) {
+                refreshDictCenterUi()
+                Toast.makeText(this@YuRunHomeActivity, "已自动装好 $count 套常用中文词库", Toast.LENGTH_SHORT).show()
+            }
         }
 
         if (repository.isAutoCheckUpdate()) {
@@ -643,8 +660,74 @@ class YuRunHomeActivity : AppCompatActivity() {
             setPadding(0, 0, 0, dp(8))
         })
 
-        // 分组一：键盘与输入法底层设置
-        root.addView(sectionHeader("输入法与键盘手感"))
+        // 分组一：键盘打击感（线性马达）
+        root.addView(sectionHeader("键盘打击感（线性马达调校）"))
+        val hapticCard = appleCard()
+        hapticCard.addView(TextView(this).apply {
+            text = "配合微缩放按压回弹动画，一键调节清脆敲击手感"
+            setTextColor(textSecondary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, 0, 0, dp(10))
+        })
+        val hapticRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(
+            Triple(0, "关闭", 0),
+            Triple(8, "轻盈", 130),
+            Triple(12, "清脆", 185),
+            Triple(18, "强劲", 240)
+        ).forEachIndexed { idx, (ms, label, amp) ->
+            val btn = appleButton(label, filled = false) {
+                val kp = AppPrefs.getInstance().keyboard
+                if (ms == 0) {
+                    kp.hapticOnKeyPress.setValue(InputFeedbackMode.Disabled)
+                } else {
+                    kp.hapticOnKeyPress.setValue(InputFeedbackMode.Enabled)
+                    kp.buttonPressVibrationMilliseconds.setValue(ms)
+                    kp.buttonPressVibrationAmplitude.setValue(amp)
+                }
+                refreshHapticButtons()
+                Toast.makeText(this, "打击感已切换为「$label」", Toast.LENGTH_SHORT).show()
+            }
+            hapticBtns.add(ms to btn)
+            hapticRow.addView(btn, LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                if (idx > 0) marginStart = dp(6)
+            })
+        }
+        hapticCard.addView(hapticRow)
+        root.addView(hapticCard)
+
+        // 分组二：📚 词库中心（常用中文语库一键高速下载）
+        root.addView(sectionHeader("常用中文词库中心（国内高速下载）"))
+        val dictCard = appleCard()
+        dictCard.addView(TextView(this).apply {
+            text = "已内置预装网络热词 / 萌娘热词 / 成语词典，下方可一键补充搜狗与维基大词库"
+            setTextColor(textSecondary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, 0, 0, dp(8))
+        })
+        progressDict = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            visibility = View.GONE
+            setPadding(0, 0, 0, dp(6))
+        }
+        tvDictStatus = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, 0, 0, dp(8))
+            visibility = View.GONE
+        }
+        dictCard.addView(progressDict)
+        dictCard.addView(tvDictStatus)
+
+        dictsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        dictCard.addView(dictsContainer)
+        dictCard.addView(hairline())
+        dictCard.addView(appleNavRow("导入本地搜狗 .scel / .dict 词库", "管理全部已装拼音词库与启用状态") {
+            launchFcitxRoute(SettingsRoute.PinyinDict())
+        })
+        root.addView(dictCard)
+
+        // 分组三：键盘与输入法底层设置
+        root.addView(sectionHeader("输入法与高级设置"))
         val fcitxCard = appleCard()
         fcitxCard.addView(appleNavRow("输入法与中文词库", "管理全拼 / 双拼、导入搜狗/雾凇词库") {
             launchFcitxRoute(SettingsRoute.InputMethodList)
@@ -781,7 +864,7 @@ class YuRunHomeActivity : AppCompatActivity() {
             Triple("符", 1.15f, true),
             Triple("123", 1.25f, true),
             Triple("，", 1.0f, false),
-            Triple("␣", 2.85f, false),
+            Triple("␣ 🎙", 2.85f, false),
             Triple("。", 1.0f, false),
             Triple("中/英", 1.25f, true),
             Triple("↵", 1.45f, true)
@@ -936,6 +1019,108 @@ class YuRunHomeActivity : AppCompatActivity() {
             val selected = dpVal == currentDp
             btn.background = pillBg(if (selected) accent else subtleBg, 18f)
             btn.setTextColor(if (selected) Color.WHITE else accent)
+        }
+    }
+
+    private fun refreshHapticButtons() {
+        val kp = AppPrefs.getInstance().keyboard
+        val activeMs = if (kp.hapticOnKeyPress.getValue() == InputFeedbackMode.Disabled) {
+            0
+        } else {
+            kp.buttonPressVibrationMilliseconds.getValue().let { if (it <= 0) 12 else it }
+        }
+        hapticBtns.forEach { (ms, btn) ->
+            val selected = ms == activeMs || (ms == 12 && activeMs !in listOf(0, 8, 12, 18))
+            btn.background = pillBg(if (selected) accent else subtleBg, 18f)
+            btn.setTextColor(if (selected) Color.WHITE else accent)
+        }
+    }
+
+    private fun refreshDictCenterUi() {
+        dictsContainer.removeAllViews()
+        YuRunDictCenter.ONLINE_DICTS.forEachIndexed { idx, item ->
+            val installed = YuRunDictCenter.isInstalled(item.fileName)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(10), 0, dp(10))
+            }
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(TextView(this).apply {
+                text = "${item.title}  (${item.sizeLabel})"
+                setTextColor(textPrimary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.DEFAULT_BOLD
+            })
+            col.addView(TextView(this).apply {
+                text = item.desc
+                setTextColor(textSecondary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            })
+            row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            })
+
+            val actionBtn = TextView(this).apply {
+                text = if (installed) "已安装" else "下载"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                background = pillBg(if (installed) subtleBg else accent, 14f)
+                setTextColor(if (installed) successColor else Color.WHITE)
+                setOnClickListener {
+                    if (installed) {
+                        AlertDialog.Builder(this@YuRunHomeActivity)
+                            .setTitle(item.title)
+                            .setMessage("该词库已安装并启用。是否移除该词库？")
+                            .setNegativeButton("保留", null)
+                            .setPositiveButton("删除") { _, _ ->
+                                YuRunDictCenter.deleteUserDict(item.fileName)
+                                refreshDictCenterUi()
+                                Toast.makeText(this@YuRunHomeActivity, "已删除「${item.title}」", Toast.LENGTH_SHORT).show()
+                            }
+                            .show()
+                    } else {
+                        downloadDictItem(item)
+                    }
+                }
+            }
+            row.addView(actionBtn)
+            dictsContainer.addView(row)
+            if (idx < YuRunDictCenter.ONLINE_DICTS.lastIndex) {
+                dictsContainer.addView(hairline())
+            }
+        }
+    }
+
+    private fun downloadDictItem(item: RemoteDictItem) {
+        progressDict.visibility = View.VISIBLE
+        progressDict.progress = 0
+        tvDictStatus.visibility = View.VISIBLE
+        tvDictStatus.setTextColor(accent)
+        var route = "国内高速线路"
+        lifecycleScope.launch {
+            val res = YuRunDictCenter.downloadAndInstall(
+                context = this@YuRunHomeActivity,
+                item = item,
+                useCnMirrors = repository.isCnMirrorEnabled(),
+                customProxy = repository.getCustomProxy(),
+                onRoute = { route = it; tvDictStatus.text = "[$route] 正在连接 ${item.title}…" },
+                onProgress = { pct ->
+                    progressDict.progress = pct
+                    tvDictStatus.text = "[$route] 正在下载 ${item.title} ($pct%)…"
+                }
+            )
+            progressDict.visibility = View.GONE
+            res.onSuccess {
+                tvDictStatus.setTextColor(successColor)
+                tvDictStatus.text = "✅ 「${item.title}」安装成功并已生效！"
+                refreshDictCenterUi()
+            }.onFailure { err ->
+                tvDictStatus.setTextColor(errorColor)
+                tvDictStatus.text = "❌ 下载失败：${err.message}"
+            }
         }
     }
 

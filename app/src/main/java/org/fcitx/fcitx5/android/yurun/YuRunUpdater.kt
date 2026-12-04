@@ -24,7 +24,7 @@ data class YuRunReleaseInfo(
 object YuRunUpdater {
 
     const val DEFAULT_REPO = "sssjhn-998/yurun-fcitx5"
-    const val CURRENT_VERSION = "2.2.0"
+    const val CURRENT_VERSION = "2.3.0"
 
     private val CN_MIRRORS = listOf(
         "https://ghfast.top/",

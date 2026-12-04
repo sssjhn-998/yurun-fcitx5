@@ -167,8 +167,8 @@ class TextKeyboard(
     }
 
     override fun onInputMethodUpdate(ime: InputMethodEntry) {
-        // 仿图二极简空格键：显示柔和的空格条而非冗长输入法名
-        space.mainText.text = "␣"
+        // 仿图二极简空格键：空格条 + 长按语音提示
+        space.mainText.text = "␣  🎙"
         if (capsState != CapsState.None) {
             switchCapsState()
         }

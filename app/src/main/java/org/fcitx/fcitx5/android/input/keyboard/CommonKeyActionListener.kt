@@ -5,9 +5,13 @@
 
 package org.fcitx.fcitx5.android.input.keyboard
 
+import android.content.Intent
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import org.fcitx.fcitx5.android.utils.InputMethodUtil
+import org.fcitx.fcitx5.android.yurun.YuRunVoiceActivity
+import org.fcitx.fcitx5.android.yurun.YuRunVoiceBridge
 import org.fcitx.fcitx5.android.core.FcitxAPI
 import org.fcitx.fcitx5.android.daemon.launchOnReady
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
@@ -172,6 +176,18 @@ class CommonKeyActionListener :
                 }
                 is SpaceLongPressAction -> {
                     when (spaceKeyLongPressBehavior) {
+                        SpaceLongPressBehavior.VoiceInput -> {
+                            YuRunVoiceBridge.attachService(service)
+                            val voiceSub = InputMethodUtil.findVoiceSubtype(kbdPrefs.preferredVoiceInput.getValue())
+                            if (voiceSub != null) {
+                                InputMethodUtil.switchInputMethod(service, voiceSub.first, voiceSub.second)
+                            } else {
+                                val intent = Intent(context, YuRunVoiceActivity::class.java).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                            }
+                        }
                         SpaceLongPressBehavior.None -> {}
                         SpaceLongPressBehavior.Enumerate -> service.postFcitxJob {
                             enumerateIme()

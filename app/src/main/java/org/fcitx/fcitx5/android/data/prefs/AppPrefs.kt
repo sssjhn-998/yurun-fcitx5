@@ -63,7 +63,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             enumList(
                 R.string.button_haptic_feedback,
                 "haptic_on_keypress",
-                InputFeedbackMode.FollowingSystem
+                InputFeedbackMode.Enabled
             )
         val hapticOnKeyUp = switch(
             R.string.button_up_haptic_feedback,
@@ -80,10 +80,10 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
                 R.string.button_vibration_milliseconds,
                 R.string.button_press,
                 "button_vibration_press_milliseconds",
-                0,
+                12,
                 R.string.button_long_press,
                 "button_vibration_long_press_milliseconds",
-                0,
+                18,
                 0,
                 100,
                 "ms",
@@ -101,10 +101,10 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
                 R.string.button_vibration_amplitude,
                 R.string.button_press,
                 "button_vibration_press_amplitude",
-                0,
+                185,
                 R.string.button_long_press,
                 "button_vibration_long_press_amplitude",
-                0,
+                210,
                 0,
                 255,
                 defaultLabel = R.string.system_default
@@ -173,7 +173,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val spaceKeyLongPressBehavior = enumList(
             R.string.space_long_press_behavior,
             "space_long_press_behavior",
-            SpaceLongPressBehavior.None
+            SpaceLongPressBehavior.VoiceInput
         )
         val spaceSwipeMoveCursor =
             switch(R.string.space_swipe_move_cursor, "space_swipe_move_cursor", true)
