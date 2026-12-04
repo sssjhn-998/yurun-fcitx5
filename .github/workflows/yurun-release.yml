@@ -25,13 +25,13 @@ jobs:
           submodules: recursive
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Install CMake 3.31.6
         run: sdkmanager --install "cmake;3.31.6"
