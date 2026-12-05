@@ -94,10 +94,16 @@ class PopupComponent :
             lastShowTime = System.currentTimeMillis()
             setText(content)
         }
-        popup.root.layoutParams = FrameLayout.LayoutParams(popupWidth, popupHeight).apply {
+        val w = if (content.length >= 3) context.dp(92) else popupWidth
+        popup.root.layoutParams = FrameLayout.LayoutParams(w, popupHeight).apply {
             // align popup bottom with key border bottom [^1]
             topMargin = bounds.bottom - popupHeight - keyBottomMargin
-            leftMargin = (bounds.left + bounds.right - popupWidth) / 2
+            val idealLeft = (bounds.left + bounds.right - w) / 2
+            leftMargin = if (rootBounds.width() > w) {
+                idealLeft.coerceIn(context.dp(4), rootBounds.width() - w - context.dp(4))
+            } else {
+                idealLeft
+            }
         }
         // make sure that popup.root does not have parent view before adding it under root container
         // it's wired that on some devices it would have a parent view despite it was newly created

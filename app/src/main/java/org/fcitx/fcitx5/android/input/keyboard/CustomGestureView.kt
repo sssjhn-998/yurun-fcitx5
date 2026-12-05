@@ -64,6 +64,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
     @Volatile
     private var repeatStarted = false
     var repeatEnabled = false
+    var allowSwipeAfterRepeat = false
     private var repeatJob: Job? = null
 
     var swipeEnabled = false
@@ -86,6 +87,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
 
     var onDoubleTapListener: ((View) -> Unit)? = null
     var onRepeatListener: ((View) -> Unit)? = null
+    var onRepeatStartedListener: ((View) -> Unit)? = null
     var onGestureListener: OnGestureListener? = null
 
     var soundEffect: InputFeedbacks.SoundEffect = InputFeedbacks.SoundEffect.Standard
@@ -164,6 +166,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                     repeatJob = lifecycleScope.launch {
                         delay(longPressDelay.toLong())
                         repeatStarted = true
+                        onRepeatStartedListener?.invoke(this@CustomGestureView)
                         var lastTriggerTime: Long
                         while (isActive && isEnabled) {
                             lastTriggerTime = SystemClock.uptimeMillis()
@@ -222,8 +225,8 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                         isPressed = false
                     }
                 }
-                if (!swipeEnabled || longPressTriggered || repeatStarted) return true
-                val countX = consumeSwipe(x, SwipeAxis.X)
+                if (!swipeEnabled || longPressTriggered || (repeatStarted && !allowSwipeAfterRepeat)) return true
+                val countX = if (repeatStarted) 0 else consumeSwipe(x, SwipeAxis.X)
                 val countY = consumeSwipe(y, SwipeAxis.Y)
                 dispatchGestureEvent(GestureType.Move, x, y, countX, countY)
                 swipeLastX = x

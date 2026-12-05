@@ -35,7 +35,7 @@ import org.mechdancer.dependency.manager.must
 import splitties.dimensions.dp
 
 /**
- * 键盘内原生中文手写面板（100% 离线、零延迟、苹果极简画布 + 顶部 12 字候选条）
+ * 极简全屏手写面板（无提示语、无冗余底栏，100% 键盘主体全幅手写画布）
  */
 class YuRunHandwritingWindow : InputWindow.ExtendedInputWindow<YuRunHandwritingWindow>() {
 
@@ -48,7 +48,7 @@ class YuRunHandwritingWindow : InputWindow.ExtendedInputWindow<YuRunHandwritingW
     private lateinit var canvasView: HandwritingCanvasView
     private var recognizeJob: Job? = null
 
-    override val title: String = "✍ 语润手写"
+    override val title: String = "手写"
 
     override fun onCreateBarExtension(): View {
         return LinearLayout(context).apply {
@@ -56,15 +56,36 @@ class YuRunHandwritingWindow : InputWindow.ExtendedInputWindow<YuRunHandwritingW
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, context.dp(6), 0)
 
+            val btnUndo = createBarPill("撤笔", filled = false) {
+                canvasView.undoLastStroke()
+                val remaining = canvasView.currentStrokes()
+                if (remaining.isEmpty()) showQuickPunctuation() else triggerRecognition(remaining)
+            }
+            addView(btnUndo)
+
             val btnClear = createBarPill("重写", filled = false) {
                 clearCanvasAndCandidates()
             }
+            (btnClear.layoutParams as LinearLayout.LayoutParams).marginStart = context.dp(5)
             addView(btnClear)
+
+            val btnDel = createBarPill("⌫", filled = false) {
+                service.postFcitxJob {
+                    sendKey(KeySym(FcitxKeyMapping.FcitxKey_BackSpace), KeyStates.Virtual)
+                }
+            }.apply {
+                setOnLongClickListener {
+                    clearEntireInputBox()
+                    true
+                }
+            }
+            (btnDel.layoutParams as LinearLayout.LayoutParams).marginStart = context.dp(5)
+            addView(btnDel)
 
             val btnBack = createBarPill("26键", filled = true) {
                 windowManager.attachWindow(KeyboardWindow)
             }
-            (btnBack.layoutParams as LinearLayout.LayoutParams).marginStart = context.dp(6)
+            (btnBack.layoutParams as LinearLayout.LayoutParams).marginStart = context.dp(5)
             addView(btnBack)
         }
     }
@@ -73,83 +94,40 @@ class YuRunHandwritingWindow : InputWindow.ExtendedInputWindow<YuRunHandwritingW
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(theme.keyboardColor)
-            setPadding(context.dp(8), context.dp(4), context.dp(8), context.dp(6))
         }
 
-        // 顶部手写候选词横条
+        // 极简候选横条（无任何提示语，空画布时显示快捷标点，落笔即出 12 字候选）
         candidateRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         candidateScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
-            background = roundedBg(theme.keyBackgroundColor, 10f, theme.dividerColor)
-            setPadding(context.dp(6), 0, context.dp(6), 0)
+            setBackgroundColor(theme.barColor)
+            setPadding(context.dp(4), 0, context.dp(4), 0)
             addView(candidateRow, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
-        root.addView(candidateScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(40)).apply {
-            bottomMargin = context.dp(6)
-        })
+        root.addView(candidateScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(38)))
 
-        // 中间全宽苹果风田字格手写画布
+        val divider = View(context).apply { setBackgroundColor(theme.dividerColor) }
+        root.addView(divider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(1)))
+
+        // 全屏无遮挡手写画布（100% 占满剩余全部键盘区域）
         canvasView = HandwritingCanvasView(
             ctx = context,
             inkColor = theme.keyTextColor,
             guideColor = theme.dividerColor,
-            bgColor = theme.keyBackgroundColor
+            bgColor = theme.keyboardColor
         ) { strokes ->
             triggerRecognition(strokes)
         }
         root.addView(canvasView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // 底部快捷操作栏：撤销一笔 | 重写 | ， | 。 | 退格（长按清空）
-        val bottomBar = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, context.dp(6), 0, 0)
-        }
-        val btnUndoStroke = createBottomBtn("撤销一笔") {
-            canvasView.undoLastStroke()
-            val remaining = canvasView.currentStrokes()
-            if (remaining.isEmpty()) {
-                showPlaceholderCandidates("在上方田字格手写中文汉字（支持离线秒识别）")
-            } else {
-                triggerRecognition(remaining)
-            }
-        }
-        val btnClear = createBottomBtn("重写") {
-            clearCanvasAndCandidates()
-        }
-        val btnComma = createBottomBtn("，") {
-            commitChar("，")
-        }
-        val btnPeriod = createBottomBtn("。") {
-            commitChar("。")
-        }
-        val btnBackspace = createBottomBtn("⌫").apply {
-            setOnClickListener {
-                service.postFcitxJob {
-                    sendKey(KeySym(FcitxKeyMapping.FcitxKey_BackSpace), KeyStates.Virtual)
-                }
-            }
-            setOnLongClickListener {
-                clearEntireInputBox()
-                true
-            }
-        }
-
-        bottomBar.addView(btnUndoStroke, LinearLayout.LayoutParams(0, context.dp(34), 1.35f))
-        bottomBar.addView(btnClear, LinearLayout.LayoutParams(0, context.dp(34), 1f).apply { marginStart = context.dp(6) })
-        bottomBar.addView(btnComma, LinearLayout.LayoutParams(0, context.dp(34), 0.75f).apply { marginStart = context.dp(6) })
-        bottomBar.addView(btnPeriod, LinearLayout.LayoutParams(0, context.dp(34), 0.75f).apply { marginStart = context.dp(6) })
-        bottomBar.addView(btnBackspace, LinearLayout.LayoutParams(0, context.dp(34), 1f).apply { marginStart = context.dp(6) })
-        root.addView(bottomBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
         return root
     }
 
     override fun onAttached() {
-        showPlaceholderCandidates("在上方田字格手写中文汉字（离线 9,500+ 字秒识别）")
+        showQuickPunctuation()
         service.lifecycleScope.launch {
             YuRunHandwritingRecognizer.ensureLoaded(context)
         }
@@ -164,7 +142,7 @@ class YuRunHandwritingWindow : InputWindow.ExtendedInputWindow<YuRunHandwritingW
         recognizeJob = service.lifecycleScope.launch {
             val candidates = YuRunHandwritingRecognizer.recognize(context, strokes, limit = 12)
             if (candidates.isEmpty()) {
-                showPlaceholderCandidates("继续书写或点「重写」")
+                showQuickPunctuation()
             } else {
                 renderCandidates(candidates)
             }
@@ -180,7 +158,7 @@ class YuRunHandwritingWindow : InputWindow.ExtendedInputWindow<YuRunHandwritingW
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (idx == 0) 20f else 18f)
                 typeface = if (idx == 0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 setTextColor(if (idx == 0) theme.accentKeyBackgroundColor else theme.keyTextColor)
-                setPadding(context.dp(12), 0, context.dp(12), 0)
+                setPadding(context.dp(13), 0, context.dp(13), 0)
                 setOnClickListener {
                     commitChar(ch)
                     clearCanvasAndCandidates()
@@ -189,27 +167,33 @@ class YuRunHandwritingWindow : InputWindow.ExtendedInputWindow<YuRunHandwritingW
             candidateRow.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
             if (idx < list.lastIndex) {
                 val sep = View(context).apply { setBackgroundColor(theme.dividerColor) }
-                candidateRow.addView(sep, LinearLayout.LayoutParams(context.dp(1), context.dp(18)))
+                candidateRow.addView(sep, LinearLayout.LayoutParams(context.dp(1), context.dp(16)))
             }
         }
         candidateScroll.scrollTo(0, 0)
     }
 
-    private fun showPlaceholderCandidates(hint: String) {
+    private fun showQuickPunctuation() {
         candidateRow.removeAllViews()
-        candidateRow.addView(TextView(context).apply {
-            text = hint
-            setTextColor(theme.altKeyTextColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(context.dp(6), 0, context.dp(6), 0)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val puncts = listOf("，", "。", "？", "！", "、", "：", "“", "”")
+        puncts.forEach { p ->
+            val tv = TextView(context).apply {
+                text = p
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                setTextColor(theme.altKeyTextColor)
+                setPadding(context.dp(14), 0, context.dp(14), 0)
+                setOnClickListener { commitChar(p) }
+            }
+            candidateRow.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        candidateScroll.scrollTo(0, 0)
     }
 
     private fun clearCanvasAndCandidates() {
         recognizeJob?.cancel()
         canvasView.clear()
-        showPlaceholderCandidates("在上方田字格手写中文汉字（支持连续书写）")
+        showQuickPunctuation()
     }
 
     private fun commitChar(text: String) {
@@ -245,29 +229,18 @@ class YuRunHandwritingWindow : InputWindow.ExtendedInputWindow<YuRunHandwritingW
     private fun createBarPill(label: String, filled: Boolean, onClick: () -> Unit): TextView {
         return TextView(context).apply {
             text = label
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(context.dp(10), context.dp(4), context.dp(10), context.dp(4))
+            setPadding(context.dp(9), context.dp(3), context.dp(9), context.dp(3))
             if (filled) {
-                background = roundedBg(theme.accentKeyBackgroundColor, 14f, 0)
+                background = roundedBg(theme.accentKeyBackgroundColor, 13f, 0)
                 setTextColor(theme.accentKeyTextColor)
             } else {
-                background = roundedBg(theme.keyBackgroundColor, 14f, theme.dividerColor)
+                background = roundedBg(theme.keyBackgroundColor, 13f, theme.dividerColor)
                 setTextColor(theme.keyTextColor)
             }
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, context.dp(28))
-            setOnClickListener { onClick() }
-        }
-    }
-
-    private fun createBottomBtn(label: String, onClick: () -> Unit = {}): TextView {
-        return TextView(context).apply {
-            text = label
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTextColor(theme.keyTextColor)
-            background = roundedBg(theme.keyBackgroundColor, 10f, theme.dividerColor)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, context.dp(26))
             setOnClickListener { onClick() }
         }
     }
@@ -279,9 +252,6 @@ class YuRunHandwritingWindow : InputWindow.ExtendedInputWindow<YuRunHandwritingW
         if (strokeColor != 0) setStroke(context.dp(1), strokeColor)
     }
 
-    /**
-     * 流畅二次贝塞尔曲线手写画布（带极淡田字格参考线）
-     */
     private class HandwritingCanvasView(
         ctx: Context,
         inkColor: Int,
@@ -300,35 +270,29 @@ class YuRunHandwritingWindow : InputWindow.ExtendedInputWindow<YuRunHandwritingW
         private val inkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkColor
             style = Paint.Style.STROKE
-            strokeWidth = ctx.dp(4.6f)
+            strokeWidth = ctx.dp(4.8f)
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
 
         private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = guideColor
-            alpha = 95
+            alpha = 60
             style = Paint.Style.STROKE
             strokeWidth = ctx.dp(1f)
-            pathEffect = DashPathEffect(floatArrayOf(ctx.dp(5f), ctx.dp(5f)), 0f)
+            pathEffect = DashPathEffect(floatArrayOf(ctx.dp(6f), ctx.dp(6f)), 0f)
         }
 
         init {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = ctx.dp(14f)
-                setColor(bgColor)
-                setStroke(ctx.dp(1), guideColor)
-            }
+            setBackgroundColor(bgColor)
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val w = width.toFloat()
             val h = height.toFloat()
-            // 极简田字格十字参考线
-            canvas.drawLine(w * 0.5f, dp(10f), w * 0.5f, h - dp(10f), guidePaint)
-            canvas.drawLine(dp(12f), h * 0.5f, w - dp(12f), h * 0.5f, guidePaint)
+            canvas.drawLine(w * 0.5f, 0f, w * 0.5f, h, guidePaint)
+            canvas.drawLine(0f, h * 0.5f, w, h * 0.5f, guidePaint)
 
             for (p in paths) {
                 canvas.drawPath(p, inkPaint)

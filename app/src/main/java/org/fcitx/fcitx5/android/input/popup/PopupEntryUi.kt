@@ -21,7 +21,7 @@ import splitties.views.dsl.core.matchParent
 import splitties.views.dsl.core.view
 import splitties.views.gravityCenter
 
-class PopupEntryUi(override val ctx: Context, theme: Theme, keyHeight: Int, radius: Float) : Ui {
+class PopupEntryUi(override val ctx: Context, private val theme: Theme, keyHeight: Int, private val radius: Float) : Ui {
 
     var lastShowTime = -1L
 
@@ -31,11 +31,13 @@ class PopupEntryUi(override val ctx: Context, theme: Theme, keyHeight: Int, radi
         setTextColor(theme.popupTextColor)
     }
 
+    private val bgDrawable = GradientDrawable().apply {
+        cornerRadius = radius
+        setColor(theme.popupBackgroundColor)
+    }
+
     override val root = constraintLayout {
-        background = GradientDrawable().apply {
-            cornerRadius = radius
-            setColor(theme.popupBackgroundColor)
-        }
+        background = bgDrawable
         outlineProvider = ViewOutlineProvider.BACKGROUND
         elevation = dp(2f)
         add(textView, lParams(matchParent, keyHeight) {
@@ -45,6 +47,19 @@ class PopupEntryUi(override val ctx: Context, theme: Theme, keyHeight: Int, radi
     }
 
     fun setText(text: String) {
+        if (text.contains("松手清空")) {
+            bgDrawable.setColor(android.graphics.Color.parseColor("#FF3B30"))
+            textView.setTextColor(android.graphics.Color.WHITE)
+            textView.textSize = 15f
+        } else if (text.length >= 3) {
+            bgDrawable.setColor(theme.popupBackgroundColor)
+            textView.setTextColor(theme.popupTextColor)
+            textView.textSize = 13.5f
+        } else {
+            bgDrawable.setColor(theme.popupBackgroundColor)
+            textView.setTextColor(theme.popupTextColor)
+            textView.textSize = 23f
+        }
         textView.text = text
     }
 }

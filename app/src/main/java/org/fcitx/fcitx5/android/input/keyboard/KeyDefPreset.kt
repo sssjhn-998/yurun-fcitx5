@@ -138,7 +138,7 @@ class BackspaceKey(
     ),
     setOf(
         Behavior.Press(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_BackSpace))),
-        Behavior.LongPress(KeyAction.ClearAllAction)
+        Behavior.Repeat(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_BackSpace)))
     )
 )
 

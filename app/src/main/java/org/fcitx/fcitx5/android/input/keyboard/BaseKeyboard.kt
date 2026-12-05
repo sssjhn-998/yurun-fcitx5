@@ -185,23 +185,74 @@ abstract class BaseKeyboard(
             } else if (def is BackspaceKey) {
                 swipeEnabled = true
                 swipeRepeatEnabled = true
+                allowSwipeAfterRepeat = true
                 swipeThresholdX = selectionSwipeThreshold
-                swipeThresholdY = disabledSwipeThreshold
+                swipeThresholdY = dp(24f)
+                var clearAllArmed = false
+                var clearHintShown = false
+                var horizontalSwiped = false
+                val upArmY = -dp(18f)
+                val upCancelY = -dp(4f)
+                onRepeatStartedListener = { view ->
+                    if (!horizontalSwiped && !clearAllArmed) {
+                        clearHintShown = true
+                        onPopupAction(PopupAction.PreviewAction(view.id, "↑ 上滑清空", (view as KeyView).bounds))
+                    }
+                }
                 onGestureListener = OnGestureListener { view, event ->
+                    val kv = view as KeyView
                     when (event.type) {
-                        GestureType.Move -> {
-                            val count = event.countX
-                            if (count != 0) {
-                                onAction(KeyAction.MoveSelectionAction(count))
-                                if (hapticOnRepeat) InputFeedbacks.hapticFeedback(view)
-                                true
-                            } else false
-                        }
-                        GestureType.Up -> {
-                            onAction(KeyAction.DeleteSelectionAction(event.totalX))
+                        GestureType.Down -> {
+                            clearAllArmed = false
+                            clearHintShown = false
+                            horizontalSwiped = false
                             false
                         }
-                        else -> false
+                        GestureType.Move -> {
+                            if (!horizontalSwiped && event.y < upArmY) {
+                                if (!clearAllArmed) {
+                                    clearAllArmed = true
+                                    clearHintShown = true
+                                    InputFeedbacks.hapticFeedback(view, true)
+                                    onPopupAction(PopupAction.PreviewAction(view.id, "松手清空", kv.bounds))
+                                }
+                                true
+                            } else if (clearAllArmed && event.y >= upCancelY) {
+                                clearAllArmed = false
+                                clearHintShown = false
+                                onPopupAction(PopupAction.DismissAction(view.id))
+                                true
+                            } else if (!clearAllArmed) {
+                                val count = event.countX
+                                if (count != 0) {
+                                    horizontalSwiped = true
+                                    if (clearHintShown) {
+                                        clearHintShown = false
+                                        onPopupAction(PopupAction.DismissAction(view.id))
+                                    }
+                                    onAction(KeyAction.MoveSelectionAction(count))
+                                    if (hapticOnRepeat) InputFeedbacks.hapticFeedback(view)
+                                    true
+                                } else false
+                            } else {
+                                true
+                            }
+                        }
+                        GestureType.Up -> {
+                            if (clearHintShown || clearAllArmed) {
+                                onPopupAction(PopupAction.DismissAction(view.id))
+                            }
+                            if (clearAllArmed) {
+                                clearAllArmed = false
+                                clearHintShown = false
+                                onAction(KeyAction.ClearAllAction)
+                                true
+                            } else {
+                                clearHintShown = false
+                                onAction(KeyAction.DeleteSelectionAction(event.totalX))
+                                false
+                            }
+                        }
                     }
                 }
             }
