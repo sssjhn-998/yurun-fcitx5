@@ -37,10 +37,21 @@ object YuRunPolishSession {
     var originalText: String? = null
     var lastPolishedText: String? = null
     var lastPersona: YuRunPersona? = null
+    var savedByClearAll: Boolean = false
+    var savedAtMs: Long = 0L
+
+    fun markSavedFromClearAll(text: String) {
+        originalText = text
+        lastPolishedText = null
+        savedByClearAll = true
+        savedAtMs = System.currentTimeMillis()
+    }
 
     fun clear() {
         originalText = null
         lastPolishedText = null
+        savedByClearAll = false
+        savedAtMs = 0L
     }
 }
 
@@ -54,6 +65,7 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
     private var aiJob: Job? = null
 
     private var replyMode = false
+    private var memoryMode = false
     private var preferClipboardInReply = false
     private var activeScreenSnapshot: ChatScreenSnapshot? = null
 
@@ -81,12 +93,25 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
             setPadding(0, 0, context.dp(6), 0)
 
             val modeBtn = createBarPill(if (replyMode) "润色模式" else "帮我回", filled = true) {
+                memoryMode = false
                 replyMode = !replyMode
                 preferClipboardInReply = false
                 updateModeUi()
             }
             btnModeSwitch = modeBtn
             addView(modeBtn)
+
+            val btnMemory = createBarPill("记忆", filled = false) {
+                memoryMode = !memoryMode
+                if (memoryMode) {
+                    replyMode = false
+                    renderMemoryPhrases()
+                } else {
+                    updateModeUi()
+                }
+            }
+            (btnMemory.layoutParams as LinearLayout.LayoutParams).marginStart = context.dp(5)
+            addView(btnMemory)
 
             val btnSettings = createBarPill("设置", filled = false) {
                 val intent = Intent(context, YuRunHomeActivity::class.java).apply {
@@ -95,7 +120,7 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
                 }
                 context.startActivity(intent)
             }
-            (btnSettings.layoutParams as LinearLayout.LayoutParams).marginStart = context.dp(6)
+            (btnSettings.layoutParams as LinearLayout.LayoutParams).marginStart = context.dp(5)
             addView(btnSettings)
         }
     }
@@ -216,10 +241,13 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
 
     override fun onAttached() {
         replyMode = false
+        memoryMode = false
         preferClipboardInReply = false
-        // 如果当前输入框已经清空（说明刚才的消息已发送），则自动重置上次润色历史
+        // 如果当前输入框已经清空且不是刚刚长按退格一键清空的，则自动重置上次润色历史
         val current = getCurrentInputText().trim()
-        if (current.isEmpty()) {
+        val keepClearUndo = YuRunPolishSession.savedByClearAll &&
+            (System.currentTimeMillis() - YuRunPolishSession.savedAtMs) <= 120_000L
+        if (current.isEmpty() && !keepClearUndo) {
             YuRunPolishSession.clear()
         }
         populatePersonaCards()
@@ -300,7 +328,10 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
             val current = getCurrentInputText().trim()
             val hasOrig = !YuRunPolishSession.originalText.isNullOrBlank()
             when {
-                current.isBlank() -> setStatus("打完大白话点对象一键润色，或点右上角「帮我回」")
+                current.isBlank() -> setStatus(
+                    if (hasOrig) "刚刚清空了内容，点下方「撤回原文」可立即恢复"
+                    else "打完大白话点对象一键润色，或点右上角「帮我回 / 记忆」"
+                )
                 hasOrig && current == YuRunPolishSession.lastPolishedText -> {
                     val pName = YuRunPolishSession.lastPersona?.name ?: "AI"
                     setStatus("当前为「$pName」润色版，可点下方撤回原文或微调")
@@ -554,6 +585,64 @@ class YuRunAiWindow : InputWindow.ExtendedInputWindow<YuRunAiWindow>() {
             btnBackGrid,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(34))
         )
+        showSuggestionsView(true)
+    }
+
+    private fun renderMemoryPhrases() {
+        suggestionsContainer.removeAllViews()
+        val items = YuRunMemoryManager.getTopPhrases(context, limit = 15)
+        if (items.isEmpty()) {
+            suggestionsContainer.addView(TextView(context).apply {
+                text = "暂无已记忆的高频词句。\n日常使用拼音/语音打字后会自动学习你的常用表达，也可以在「设置 → 输入法记忆」里添加拼音快捷短语。"
+                setTextColor(theme.altKeyTextColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setPadding(context.dp(8), context.dp(16), context.dp(8), context.dp(16))
+            })
+        } else {
+            items.forEach { item ->
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = roundedBg(theme.keyBackgroundColor, 12f, theme.dividerColor)
+                    setPadding(context.dp(12), context.dp(8), context.dp(10), context.dp(8))
+                    setOnClickListener {
+                        service.currentInputConnection?.finishComposingText()
+                        service.commitText(item.text)
+                        YuRunMemoryManager.recordCommittedText(context, item.text)
+                        memoryMode = false
+                        windowManager.attachWindow(KeyboardWindow)
+                    }
+                }
+                row.addView(TextView(context).apply {
+                    text = item.text
+                    setTextColor(theme.keyTextColor)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(TextView(context).apply {
+                    text = "×${item.count}"
+                    setTextColor(theme.altKeyTextColor)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    setPadding(context.dp(6), 0, 0, 0)
+                })
+                suggestionsContainer.addView(
+                    row,
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = context.dp(5)
+                    }
+                )
+            }
+        }
+        val btnBack = createActionButton("← 返回润色面板") {
+            memoryMode = false
+            updateModeUi()
+        }
+        suggestionsContainer.addView(
+            btnBack,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(34))
+        )
+        setStatus("输入法记忆（已记 ${YuRunMemoryManager.getCount(context)} 条 · 点选直接上屏）")
         showSuggestionsView(true)
     }
 

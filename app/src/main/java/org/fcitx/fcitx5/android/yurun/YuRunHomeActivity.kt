@@ -101,6 +101,8 @@ class YuRunHomeActivity : AppCompatActivity() {
     private lateinit var progressUpdate: ProgressBar
     private lateinit var tvUpdateStatus: TextView
     private val hapticBtns = mutableListOf<Pair<Int, Button>>()
+    private lateinit var swMemoryEnabled: SwitchCompat
+    private lateinit var tvMemoryStats: TextView
     private lateinit var dictsContainer: LinearLayout
     private lateinit var progressDict: ProgressBar
     private lateinit var tvDictStatus: TextView
@@ -185,6 +187,7 @@ class YuRunHomeActivity : AppCompatActivity() {
         super.onResume()
         updateImeStatus()
         refreshScreenReadStatus()
+        refreshMemoryStatusUi()
         refreshKeyboardPreviews()
         refreshSkinCards()
         refreshCornerButtons()
@@ -777,7 +780,51 @@ class YuRunHomeActivity : AppCompatActivity() {
         hapticCard.addView(hapticRow)
         root.addView(hapticCard)
 
-        // 分组二：📚 词库中心（常用中文语库一键高速下载）
+        // 分组二：🧠 输入法记忆（词频自学习与常用短语）
+        root.addView(sectionHeader("输入法记忆（词频自学习与快捷短语）"))
+        val memoryCard = appleCard()
+        swMemoryEnabled = appleSwitch("开启输入法智能记忆与拼音联想预测").apply {
+            isChecked = YuRunMemoryManager.isEnabled(this@YuRunHomeActivity)
+            setOnCheckedChangeListener { _, checked ->
+                YuRunMemoryManager.setEnabled(this@YuRunHomeActivity, checked)
+                org.fcitx.fcitx5.android.daemon.FcitxDaemon.getFirstConnectionOrNull()?.runIfReady {
+                    runCatching {
+                        val raw = getAddonConfig("pinyin")
+                        val cfg = raw.findByName("cfg")
+                        val pred = cfg?.findByName("Prediction")
+                        if (cfg != null && pred != null) {
+                            pred.value = if (checked) "True" else "False"
+                            setAddonConfig("pinyin", cfg)
+                        }
+                    }
+                }
+                refreshMemoryStatusUi()
+                Toast.makeText(
+                    this@YuRunHomeActivity,
+                    if (checked) "已开启输入法自学习记忆" else "已暂停记录新词句",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+        memoryCard.addView(swMemoryEnabled)
+        tvMemoryStats = TextView(this).apply {
+            setTextColor(textSecondary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, dp(4), 0, dp(10))
+        }
+        memoryCard.addView(tvMemoryStats)
+
+        val memBtnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        memBtnRow.addView(appleButton("管理记忆词句", filled = false) {
+            showMemoryListDialog()
+        }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        memBtnRow.addView(appleButton("+ 拼音快捷短语", filled = true) {
+            showAddPinyinShortcutDialog()
+        }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(8) })
+        memoryCard.addView(memBtnRow)
+        root.addView(memoryCard)
+
+        // 分组三：📚 词库中心（常用中文语库一键高速下载）
         root.addView(sectionHeader("常用中文词库中心（国内高速下载）"))
         val dictCard = appleCard()
         dictCard.addView(TextView(this).apply {
@@ -1231,6 +1278,74 @@ class YuRunHomeActivity : AppCompatActivity() {
             tvScreenReadStatus.setTextColor(textSecondary)
             btnScreenReadToggle.text = "前往系统无障碍一键开启"
         }
+    }
+
+    private fun refreshMemoryStatusUi() {
+        if (!::tvMemoryStats.isInitialized) return
+        val enabled = YuRunMemoryManager.isEnabled(this)
+        val count = YuRunMemoryManager.getCount(this)
+        val topPreview = YuRunMemoryManager.getTopPhrases(this, 3).joinToString(" / ") { it.text }
+        tvMemoryStats.text = if (enabled) {
+            if (count > 0) "已自动记忆 $count 条高频词句（常用：$topPreview）· 点键盘 AI✦ →「记忆」可一键上屏"
+            else "已开启拼音词频学习与联想预测，日常打字会自动记住常用词句"
+        } else {
+            "记忆功能已关闭（现有 $count 条记录仍保留，可手动管理或清空）"
+        }
+    }
+
+    private fun showMemoryListDialog() {
+        val list = YuRunMemoryManager.getTopPhrases(this, 60)
+        if (list.isEmpty()) {
+            Toast.makeText(this, "当前暂无记忆词句，正常打字后会自动记录", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = list.map { "${it.text}   (使用 ${it.count} 次)" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("已记忆的高频词句（点击可删除）")
+            .setItems(labels) { _, which ->
+                val target = list[which]
+                YuRunMemoryManager.removePhrase(this, target.text)
+                refreshMemoryStatusUi()
+                Toast.makeText(this, "已遗忘「${target.text}」", Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton("全部清空") { _, _ ->
+                YuRunMemoryManager.clearAll(this)
+                refreshMemoryStatusUi()
+                Toast.makeText(this, "已清空全部记忆词句", Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton("关闭", null)
+            .show()
+    }
+
+    private fun showAddPinyinShortcutDialog() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(4))
+        }
+        val etKey = EditText(this).apply {
+            hint = "拼音简码（例如 dz 或 yx，纯英文字母）"
+        }
+        val etVal = EditText(this).apply {
+            hint = "对应记住的内容（例如常用地址、邮箱、口头禅）"
+        }
+        box.addView(etKey)
+        box.addView(etVal)
+        AlertDialog.Builder(this)
+            .setTitle("添加拼音快捷记忆短语")
+            .setView(box)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("记住") { _, _ ->
+                val k = etKey.text.toString().trim()
+                val v = etVal.text.toString().trim()
+                if (YuRunMemoryManager.addPinyinShortcut(k, v)) {
+                    YuRunMemoryManager.recordCommittedText(this, v)
+                    refreshMemoryStatusUi()
+                    Toast.makeText(this, "已记住！打拼音「$k」即可首选「$v」", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this, "请填写纯字母拼音码和对应内容", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .show()
     }
 
     private fun launchFcitxRoute(route: SettingsRoute) {

@@ -232,6 +232,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         when (event) {
             is FcitxEvent.CommitStringEvent -> {
                 commitText(event.data.text, event.data.cursor)
+                org.fcitx.fcitx5.android.yurun.YuRunMemoryManager.recordCommittedText(
+                    this,
+                    event.data.text,
+                    isPassword = capabilityFlags.has(CapabilityFlag.Password)
+                )
             }
             is FcitxEvent.KeyEvent -> event.data.let event@{
                 if (it.states.virtual) {

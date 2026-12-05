@@ -453,6 +453,7 @@ class YuRunVoiceWindow : InputWindow.ExtendedInputWindow<YuRunVoiceWindow>() {
                 // 键盘内原位 0ms 直接提交到当前微信输入框，无需切窗！
                 service.currentInputConnection?.finishComposingText()
                 service.commitText(text)
+                YuRunMemoryManager.recordCommittedText(context, text)
                 windowManager.attachWindow(KeyboardWindow)
             }.onFailure { err ->
                 updateWaveBars(0f)

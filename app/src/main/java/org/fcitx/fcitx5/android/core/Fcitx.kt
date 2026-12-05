@@ -470,6 +470,19 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
                 if (updatedEnabled.any { it.uniqueName == "pinyin" }) {
                     activateIme("pinyin")
                 }
+                // 默认开启 Fcitx5 拼音联想记忆（Prediction），越打越懂你的常用词组
+                if (org.fcitx.fcitx5.android.yurun.YuRunMemoryManager.isEnabled(context)) {
+                    runCatching {
+                        val raw = getAddonConfig("pinyin")
+                        val cfg = raw.findByName("cfg")
+                        val pred = cfg?.findByName("Prediction")
+                        if (cfg != null && pred != null && pred.value.equals("False", ignoreCase = true)) {
+                            pred.value = "True"
+                            cfg.findByName("PredictionSize")?.let { it.value = "10" }
+                            setAddonConfig("pinyin", cfg)
+                        }
+                    }
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     SubtypeManager.syncWith(updatedEnabled)
                 }

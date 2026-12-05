@@ -70,6 +70,7 @@ import org.fcitx.fcitx5.android.input.wm.InputWindowManager
 import org.fcitx.fcitx5.android.utils.AppUtil
 import org.fcitx.fcitx5.android.utils.InputMethodUtil
 import org.fcitx.fcitx5.android.yurun.YuRunAiWindow
+import org.fcitx.fcitx5.android.yurun.YuRunHandwritingWindow
 import org.fcitx.fcitx5.android.yurun.YuRunVoiceWindow
 import org.mechdancer.dependency.DynamicScope
 import org.mechdancer.dependency.manager.must
@@ -298,6 +299,9 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 }
                 clipboardButton.setOnClickListener {
                     windowManager.attachWindow(ClipboardWindow())
+                }
+                handwriteButton.setOnClickListener {
+                    windowManager.attachWindow(YuRunHandwritingWindow())
                 }
                 cursorMoveButton.setOnClickListener {
                     windowManager.attachWindow(TextEditingWindow())

@@ -28,13 +28,17 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
         root.addView(it, FlexboxLayout.LayoutParams(size, size))
     }
 
-    /** 仿图二均匀工具栏：表情 | 剪贴板 | 光标编辑 | AI✦ 语润 */
+    /** 仿图二均匀工具栏：表情 | 剪贴板 | 手写 | 光标编辑 | AI✦ 语润 */
     val emojiButton = toolButton(R.drawable.ic_baseline_tag_faces_24).apply {
         contentDescription = "表情"
     }
 
     val clipboardButton = toolButton(R.drawable.ic_clipboard).apply {
         contentDescription = ctx.getString(R.string.clipboard)
+    }
+
+    val handwriteButton = toolButton(R.drawable.ic_yurun_handwrite).apply {
+        contentDescription = "手写"
     }
 
     val cursorMoveButton = toolButton(R.drawable.ic_cursor_move).apply {

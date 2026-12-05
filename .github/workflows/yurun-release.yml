@@ -71,6 +71,11 @@ jobs:
           curl -fL "https://github.com/felixonmars/fcitx5-pinyin-zhwiki/releases/download/0.3.1/zhwiktionary-20261018.dict" -o app/src/main/assets/prebuilt_dicts/zhwiktionary.dict
           ls -lh app/src/main/assets/prebuilt_dicts/
 
+      - name: Compile offline Chinese handwriting stroke database
+        run: |
+          python3 scripts/build_handwrite_db.py app/src/main/assets/yurun_handwrite.bin
+          ls -lh app/src/main/assets/yurun_handwrite.bin
+
       - name: Build arm64-v8a signed Release APK
         env:
           BUILD_ABI: arm64-v8a

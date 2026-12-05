@@ -6,10 +6,13 @@
 package org.fcitx.fcitx5.android.input.keyboard
 
 import android.content.Intent
+import android.view.inputmethod.ExtractedTextRequest
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.fcitx.fcitx5.android.utils.InputMethodUtil
+import org.fcitx.fcitx5.android.yurun.YuRunPolishSession
 import org.fcitx.fcitx5.android.yurun.YuRunVoiceWindow
 import org.fcitx.fcitx5.android.core.FcitxAPI
 import org.fcitx.fcitx5.android.daemon.launchOnReady
@@ -24,6 +27,7 @@ import org.fcitx.fcitx5.android.input.dialog.InputMethodPickerDialog
 import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener.BackspaceSwipeState.Reset
 import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener.BackspaceSwipeState.Selection
 import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener.BackspaceSwipeState.Stopped
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.ClearAllAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.CommitAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.DeleteSelectionAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.FcitxKeyAction
@@ -188,6 +192,33 @@ class CommonKeyActionListener :
                             toggleIme()
                         }
                         SpaceLongPressBehavior.ShowPicker -> showInputMethodPicker()
+                    }
+                }
+                is ClearAllAction -> {
+                    service.postFcitxJob { reset() }
+                    val ic = service.currentInputConnection
+                    if (ic != null) {
+                        val before = ic.getTextBeforeCursor(5000, 0)?.toString().orEmpty()
+                        val after = ic.getTextAfterCursor(5000, 0)?.toString().orEmpty()
+                        val fullText = (before + after).ifEmpty {
+                            ic.getExtractedText(ExtractedTextRequest(), 0)?.text?.toString().orEmpty()
+                        }
+                        if (fullText.isNotEmpty()) {
+                            YuRunPolishSession.markSavedFromClearAll(fullText)
+                            ic.beginBatchEdit()
+                            try {
+                                ic.finishComposingText()
+                                if (before.isNotEmpty() || after.isNotEmpty()) {
+                                    ic.deleteSurroundingText(before.length, after.length)
+                                } else {
+                                    ic.setSelection(0, fullText.length)
+                                    ic.commitText("", 1)
+                                }
+                            } finally {
+                                ic.endBatchEdit()
+                            }
+                            Toast.makeText(context, "已一键清空（点 AI✦ 可撤回原文）", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
                 else -> {}
