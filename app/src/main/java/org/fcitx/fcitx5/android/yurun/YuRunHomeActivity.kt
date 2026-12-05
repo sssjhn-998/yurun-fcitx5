@@ -86,7 +86,6 @@ class YuRunHomeActivity : AppCompatActivity() {
     private lateinit var btnFetchModels: Button
     private lateinit var swAutoReturn: SwitchCompat
     private lateinit var tvTestStatus: TextView
-    private lateinit var swVoiceUseAi: SwitchCompat
     private lateinit var etVoiceBaseUrl: EditText
     private lateinit var etVoiceApiKey: EditText
     private lateinit var etVoiceModel: EditText
@@ -610,13 +609,9 @@ class YuRunHomeActivity : AppCompatActivity() {
         apiCard.addView(tvTestStatus)
         root.addView(apiCard)
 
-        // 高精度 AI 语音识别设置（长按空格触发）
-        root.addView(sectionHeader("AI 高精度语音输入（长按空格键触发）"))
+        // 极速 AI 语音识别设置（长按空格触发 · 仅使用免费高精度 AI 识别）
+        root.addView(sectionHeader("极速 AI 语音输入（长按空格键触发）"))
         val voiceCard = appleCard()
-        swVoiceUseAi = appleSwitch("启用 AI 高精度语音转写（替代系统语音）").apply {
-            setPadding(0, 0, 0, dp(8))
-        }
-        voiceCard.addView(swVoiceUseAi)
 
         val voicePresetScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val voicePresetRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1254,7 +1249,6 @@ class YuRunHomeActivity : AppCompatActivity() {
         swAutoReturn.isChecked = cfg.autoReturnToKeyboard
 
         val voiceCfg = repository.getVoiceConfig()
-        swVoiceUseAi.isChecked = voiceCfg.useAiAsr
         etVoiceBaseUrl.setText(voiceCfg.baseUrl)
         etVoiceApiKey.setText(voiceCfg.apiKey)
         etVoiceModel.setText(voiceCfg.model)
@@ -1273,7 +1267,7 @@ class YuRunHomeActivity : AppCompatActivity() {
     )
 
     private fun readVoiceConfig() = YuRunVoiceConfig(
-        useAiAsr = swVoiceUseAi.isChecked,
+        useAiAsr = true,
         baseUrl = etVoiceBaseUrl.text.toString().trim(),
         apiKey = etVoiceApiKey.text.toString().trim(),
         model = etVoiceModel.text.toString().trim().ifBlank { "FunAudioLLM/SenseVoiceSmall" }

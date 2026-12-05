@@ -29,7 +29,7 @@ object YuRunVoiceBridge {
         synchronized(this) {
             pendingVoiceText = clean
         }
-        mainHandler.postDelayed({
+        val tryCommit = Runnable {
             val remaining = consumePendingText()
             if (!remaining.isNullOrEmpty()) {
                 val svc = serviceRef?.get()
@@ -41,7 +41,10 @@ object YuRunVoiceBridge {
                     }
                 }
             }
-        }, 240L)
+        }
+        // 极速 65ms 优先提交，220ms 二次兜底，不丢字不重复
+        mainHandler.postDelayed(tryCommit, 65L)
+        mainHandler.postDelayed(tryCommit, 220L)
     }
 
     fun consumePendingText(): String? {
