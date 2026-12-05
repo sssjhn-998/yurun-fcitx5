@@ -18,6 +18,7 @@ object SubtypeManager {
     private const val MODE_KEYBOARD = "keyboard"
 
     private const val IM_KEYBOARD = "keyboard-us"
+    private const val IM_PINYIN = "pinyin"
 
     private val knownSubtypes: HashMap<String, InputMethodSubtype> = hashMapOf()
 
@@ -26,16 +27,17 @@ object SubtypeManager {
     }
 
     fun inputMethodOf(subtype: InputMethodSubtype): String {
-        return subtype.extraValue.ifEmpty { IM_KEYBOARD }
+        return subtype.extraValue.ifEmpty { IM_PINYIN }
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     fun syncWith(inputMethods: Array<InputMethodEntry>) {
         knownSubtypes.clear()
-        val size = inputMethods.size
+        val ordered = inputMethods.sortedBy { if (it.uniqueName == IM_PINYIN) 0 else 1 }
+        val size = ordered.size
         val subtypes = arrayOfNulls<InputMethodSubtype>(size)
         val hashCodes = IntArray(size)
-        inputMethods.forEachIndexed { i, im ->
+        ordered.forEachIndexed { i, im ->
             val subtype = InputMethodSubtypeBuilder()
                 .setSubtypeId(im.uniqueName.hashCode())
                 .setSubtypeExtraValue(im.uniqueName)

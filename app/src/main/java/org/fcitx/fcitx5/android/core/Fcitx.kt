@@ -456,9 +456,22 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
                     extDomains.toTypedArray()
                 )
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                lifecycle.launchWhenReady {
-                    SubtypeManager.syncWith(enabledIme())
+            lifecycle.launchWhenReady {
+                // 确保中文拼音已启用，并在启动时默认激活拼音输入法（同时保留中/英键自由切换）
+                val currentEnabled = enabledIme()
+                if (currentEnabled.none { it.uniqueName == "pinyin" }) {
+                    val avail = availableIme()
+                    if (avail.any { it.uniqueName == "pinyin" }) {
+                        val merged = (currentEnabled.map { it.uniqueName } + "pinyin").distinct().toTypedArray()
+                        setEnabledIme(merged)
+                    }
+                }
+                val updatedEnabled = enabledIme()
+                if (updatedEnabled.any { it.uniqueName == "pinyin" }) {
+                    activateIme("pinyin")
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    SubtypeManager.syncWith(updatedEnabled)
                 }
             }
         }

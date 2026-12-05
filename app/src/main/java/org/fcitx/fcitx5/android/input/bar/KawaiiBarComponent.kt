@@ -70,9 +70,7 @@ import org.fcitx.fcitx5.android.input.wm.InputWindowManager
 import org.fcitx.fcitx5.android.utils.AppUtil
 import org.fcitx.fcitx5.android.utils.InputMethodUtil
 import org.fcitx.fcitx5.android.yurun.YuRunAiWindow
-import org.fcitx.fcitx5.android.yurun.YuRunVoiceActivity
-import org.fcitx.fcitx5.android.yurun.YuRunVoiceBridge
-import android.content.Intent
+import org.fcitx.fcitx5.android.yurun.YuRunVoiceWindow
 import org.mechdancer.dependency.DynamicScope
 import org.mechdancer.dependency.manager.must
 import splitties.bitflags.hasFlag
@@ -262,11 +260,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     private var voiceInputSubtype: Pair<String, InputMethodSubtype>? = null
 
     private val switchToVoiceInputCallback = View.OnClickListener {
-        YuRunVoiceBridge.attachService(service)
-        val intent = Intent(context, YuRunVoiceActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
+        windowManager.attachWindow(YuRunVoiceWindow())
     }
 
     private val idleUi: IdleUi by lazy {

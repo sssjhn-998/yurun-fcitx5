@@ -73,6 +73,15 @@ class YuRunVoiceActivity : AppCompatActivity() {
     private val danger get() = if (isNight) Color.parseColor("#FF453A") else Color.parseColor("#FF3B30")
 
     private val requestAudioPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (intent?.getBooleanExtra(EXTRA_PERMISSION_ONLY, false) == true) {
+            if (granted) {
+                Toast.makeText(this, "麦克风已授权，长按空格即可在键盘内极速语音输入", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "需要麦克风权限才能使用空格语音输入", Toast.LENGTH_LONG).show()
+            }
+            finishAndRemoveTaskInstant()
+            return@registerForActivityResult
+        }
         if (granted) {
             startFastAiRecording()
         } else {
@@ -84,6 +93,17 @@ class YuRunVoiceActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         supportActionBar?.hide()
+
+        // 仅用于首次请求麦克风权限的透明窗口（独立 taskAffinity，绝不拉起主 App）
+        if (intent?.getBooleanExtra(EXTRA_PERMISSION_ONLY, false) == true) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                finishAndRemoveTaskInstant()
+            } else {
+                requestAudioPerm.launch(Manifest.permission.RECORD_AUDIO)
+            }
+            return
+        }
+
         repository = YuRunRepository(this)
         apiConfig = repository.getApiConfig()
         voiceConfig = repository.getVoiceConfig()
@@ -495,6 +515,16 @@ class YuRunVoiceActivity : AppCompatActivity() {
     private fun finishInstant() {
         finish()
         overridePendingTransition(0, 0)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun finishAndRemoveTaskInstant() {
+        finishAndRemoveTask()
+        overridePendingTransition(0, 0)
+    }
+
+    companion object {
+        const val EXTRA_PERMISSION_ONLY = "yurun_voice_permission_only"
     }
 
     private fun updateWaveBars(level: Float) {

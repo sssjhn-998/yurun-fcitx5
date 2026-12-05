@@ -685,16 +685,22 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         }
         if (firstBindInput) {
             firstBindInput = false
-            // only use input method from subtype for the first `onBindInput`, because
-            // 1. fcitx has `ShareInputState` option, thus reading input method from subtype
-            //    everytime would ruin `ShareInputState=Program`
-            // 2. im from subtype should be read once, when user changes input method from other
-            //    app to a subtype of ours via system input method picker (on 34+)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                val subtype = inputMethodManager.currentInputMethodSubtype ?: return
-                val im = SubtypeManager.inputMethodOf(subtype)
-                postFcitxJob {
-                    activateIme(im)
+            // 首次绑定时默认优先激活中文拼音（避免 Android 14+ 系统默认空子类型强制切到英文键盘）
+            val subtypeIm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                inputMethodManager.currentInputMethodSubtype?.let { SubtypeManager.inputMethodOf(it) }
+            } else {
+                null
+            }
+            postFcitxJob {
+                val enabled = enabledIme()
+                val target = when {
+                    !subtypeIm.isNullOrBlank() && subtypeIm != "keyboard-us" && enabled.any { it.uniqueName == subtypeIm } -> subtypeIm
+                    enabled.any { it.uniqueName == "pinyin" } -> "pinyin"
+                    !subtypeIm.isNullOrBlank() -> subtypeIm
+                    else -> null
+                }
+                if (target != null) {
+                    activateIme(target)
                 }
             }
         }
