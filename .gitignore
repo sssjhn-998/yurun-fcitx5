@@ -3,6 +3,9 @@
 /app/src/main/assets/usr/
 # Generated asset descriptor
 /app/src/main/assets/descriptor.json
+# Downloaded handwriting CNN assets & NCNN prebuilt SDK
+/app/src/main/assets/hccr/
+/app/src/main/cpp/third_party/ncnn-android/
 
 # Plugins
 # Installed data

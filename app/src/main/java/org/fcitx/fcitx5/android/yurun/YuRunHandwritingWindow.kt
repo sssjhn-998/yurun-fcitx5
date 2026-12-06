@@ -319,17 +319,32 @@ class YuRunHandwritingWindow : InputWindow.ExtendedInputWindow<YuRunHandwritingW
                 MotionEvent.ACTION_MOVE -> {
                     val path = currentPath ?: return true
                     val pts = currentPoints ?: return true
+                    val historySize = event.historySize
+                    for (i in 0 until historySize) {
+                        val hx = event.getHistoricalX(i)
+                        val hy = event.getHistoricalY(i)
+                        val hdx = hx - lastX
+                        val hdy = hy - lastY
+                        if (hdx * hdx + hdy * hdy >= 4f) {
+                            val midX = (hx + lastX) * 0.5f
+                            val midY = (hy + lastY) * 0.5f
+                            path.quadTo(lastX, lastY, midX, midY)
+                            pts.add(PointF(hx, hy))
+                            lastX = hx
+                            lastY = hy
+                        }
+                    }
                     val dx = x - lastX
                     val dy = y - lastY
-                    if (dx * dx + dy * dy >= 6f) {
+                    if (dx * dx + dy * dy >= 4f) {
                         val midX = (x + lastX) * 0.5f
                         val midY = (y + lastY) * 0.5f
                         path.quadTo(lastX, lastY, midX, midY)
                         pts.add(PointF(x, y))
                         lastX = x
                         lastY = y
-                        invalidate()
                     }
+                    invalidate()
                     return true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {

@@ -71,6 +71,22 @@ jobs:
           curl -fL "https://github.com/felixonmars/fcitx5-pinyin-zhwiki/releases/download/0.3.1/zhwiktionary-20261018.dict" -o app/src/main/assets/prebuilt_dicts/zhwiktionary.dict
           ls -lh app/src/main/assets/prebuilt_dicts/
 
+      - name: Download NCNN Android SDK and CASIA MobileNetV2 handwriting CNN model
+        run: |
+          mkdir -p app/src/main/assets/hccr
+          curl -fL "https://huggingface.co/Ismantic/Handwritten/resolve/main/ncnn/model.ncnn.param" -o app/src/main/assets/hccr/model.ncnn.param
+          curl -fL "https://huggingface.co/Ismantic/Handwritten/resolve/main/ncnn/model.ncnn.bin" -o app/src/main/assets/hccr/model.ncnn.bin
+          curl -fL "https://huggingface.co/Ismantic/Handwritten/resolve/main/ncnn/charset.json" -o app/src/main/assets/hccr/charset.json
+          ls -lh app/src/main/assets/hccr/
+
+          mkdir -p app/src/main/cpp/third_party
+          curl -fL "https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-android.zip" -o /tmp/ncnn-android.zip
+          unzip -q /tmp/ncnn-android.zip -d /tmp/ncnn-extract
+          rm -rf app/src/main/cpp/third_party/ncnn-android
+          mv /tmp/ncnn-extract/ncnn-* app/src/main/cpp/third_party/ncnn-android
+          rm -rf /tmp/ncnn-android.zip /tmp/ncnn-extract
+          ls -la app/src/main/cpp/third_party/ncnn-android/arm64-v8a/lib/cmake/ncnn/
+
       - name: Compile offline Chinese handwriting stroke database
         run: |
           python3 scripts/build_handwrite_db.py app/src/main/assets/yurun_handwrite.bin

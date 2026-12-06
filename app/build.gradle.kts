@@ -27,7 +27,9 @@ android {
                     // android specific modules
                     "androidfrontend",
                     "androidkeyboard",
-                    "androidnotification"
+                    "androidnotification",
+                    // offline cursive Chinese handwriting CNN (NCNN)
+                    "hccr_jni"
                 )
             }
         }
